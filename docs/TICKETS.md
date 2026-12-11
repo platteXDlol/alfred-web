@@ -21,6 +21,9 @@ ESLint + Prettier; `pnpm check` runs everything.
 Typed API client generated from `openapi.yaml` (pinned version) and a mock server/handlers for
 dev and tests. Q: generator (e.g. openapi-typescript) and mocking (e.g. MSW vs. Prism).
 
+Decided: openapi-typescript + openapi-fetch, MSW + openapi-msw, contract copied into `api/openapi.yaml`
+with `pnpm contract x.y.z` (like alfred-server).
+
 - Given the contract changes a field, when types are regenerated, then the type check catches every use.
   Deps: W1, protocol P4.
 
