@@ -11,6 +11,9 @@ Svelte 5 app, test setup, lint/format, type check, GitHub Actions CI, production
 that `alfred-server` can serve. Q: SvelteKit with static adapter vs. plain Svelte + Vite;
 test runner (recommended: Vitest + Testing Library); package manager.
 
+Decided: SvelteKit + adapter-static (SPA), TypeScript, Vitest + Testing Library + jsdom, pnpm,
+ESLint + Prettier; `pnpm check` runs everything.
+
 - Given a fresh clone, when I run the check command, then type check, lint, tests and build pass.
   Deps: none.
 
