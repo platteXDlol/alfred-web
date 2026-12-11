@@ -11,7 +11,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// SPA: one index.html for every route; alfred-server serves build/ and falls back to it.
+			adapter: adapter({ fallback: 'index.html' })
 		}),
 		// Resolves Svelte's browser build in tests and cleans up rendered components after each test.
 		svelteTesting()
