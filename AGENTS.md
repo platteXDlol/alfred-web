@@ -8,13 +8,15 @@ Project overview, personas, user stories and all decisions:
 Work items: [docs/TICKETS.md](docs/TICKETS.md).
 
 ## Repos
-| Repo | Role |
-|---|---|
+
+| Repo                                                              | Role                                                                                        |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | [alfred-protocol](https://github.com/platteXDlol/alfred-protocol) | **Contract**: `openapi.yaml` (HTTP API), `PROTOCOL.md` (devices incl. browser push-to-talk) |
-| [alfred-server](https://github.com/platteXDlol/alfred-server) | Backend in Go; serves this dashboard |
-| `alfred-web` (this) | Dashboard in Svelte 5 |
+| [alfred-server](https://github.com/platteXDlol/alfred-server)     | Backend in Go; serves this dashboard                                                        |
+| `alfred-web` (this)                                               | Dashboard in Svelte 5                                                                       |
 
 ## Stack (decided)
+
 - **Svelte 5** – small bundle, fast; components can be reused later in the Tauri desktop app.
 - Exact tooling (SvelteKit or plain Vite, test runner, API generator, mocking) is decided in tickets W1/W2 (ask first).
 
