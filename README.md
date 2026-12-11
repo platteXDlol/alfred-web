@@ -4,7 +4,7 @@ The dashboard of **Alfred** – a local-first home assistant for anyone. Set up 
 connect model providers, Home Assistant and web search, pair devices, see what he remembers,
 and talk to him with push-to-talk right in the browser.
 
-Status: **M1a in progress** – project skeleton (W1). See [docs/TICKETS.md](docs/TICKETS.md).
+Status: **M1a in progress** – skeleton (W1) done, API client and mocks (W2). See [docs/TICKETS.md](docs/TICKETS.md).
 
 ## Development
 
@@ -12,7 +12,7 @@ Needs Node 24 and pnpm (`corepack enable` picks the pinned version).
 
 ```sh
 pnpm install
-pnpm dev     # http://localhost:5173
+pnpm dev     # http://localhost:5173, API answered by mocks (no server needed)
 pnpm check   # typecheck, lint, test, build
 ```
 

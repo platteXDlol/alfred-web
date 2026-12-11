@@ -7,3 +7,9 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Pinned contract, must stay byte-identical to the alfred-protocol tag
+/api/
+
+# Generated from api/openapi.yaml by pnpm api:gen
+/src/lib/api/schema.d.ts
