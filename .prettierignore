@@ -7,3 +7,6 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Pinned contract, must stay byte-identical to the alfred-protocol tag
+/api/
