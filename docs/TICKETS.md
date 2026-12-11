@@ -10,14 +10,19 @@ needs a running `alfred-server`.
 Svelte 5 app, test setup, lint/format, type check, GitHub Actions CI, production build output
 that `alfred-server` can serve. Q: SvelteKit with static adapter vs. plain Svelte + Vite;
 test runner (recommended: Vitest + Testing Library); package manager.
+
+Decided: SvelteKit + adapter-static (SPA), TypeScript, Vitest + Testing Library + jsdom, pnpm,
+ESLint + Prettier; `pnpm check` runs everything.
+
 - Given a fresh clone, when I run the check command, then type check, lint, tests and build pass.
-Deps: none.
+  Deps: none.
 
 **W2 API client + mock server** – `feat/api-client`
 Typed API client generated from `openapi.yaml` (pinned version) and a mock server/handlers for
 dev and tests. Q: generator (e.g. openapi-typescript) and mocking (e.g. MSW vs. Prism).
+
 - Given the contract changes a field, when types are regenerated, then the type check catches every use.
-Deps: W1, protocol P4.
+  Deps: W1, protocol P4.
 
 **W3 Layout + design tokens** – `feat/layout`
 Calm neutral design, one accent colour, light/dark following the OS with a remembered toggle,
@@ -27,8 +32,9 @@ Deps: W1.
 
 **W4 Setup wizard + login** – `feat/setup-login`
 First visit → setup wizard (`/setup`), afterwards login; logout; change password.
+
 - Given the mock says setup is required, then only the wizard is shown.
-Deps: W2, W3.
+  Deps: W2, W3.
 
 **W5 Providers page** – `feat/providers-page`
 List/add/edit/remove providers, test button with discovered models; keys are write-only.

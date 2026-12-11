@@ -8,15 +8,21 @@ Project overview, personas, user stories and all decisions:
 Work items: [docs/TICKETS.md](docs/TICKETS.md).
 
 ## Repos
-| Repo | Role |
-|---|---|
+
+| Repo                                                              | Role                                                                                        |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | [alfred-protocol](https://github.com/platteXDlol/alfred-protocol) | **Contract**: `openapi.yaml` (HTTP API), `PROTOCOL.md` (devices incl. browser push-to-talk) |
-| [alfred-server](https://github.com/platteXDlol/alfred-server) | Backend in Go; serves this dashboard |
-| `alfred-web` (this) | Dashboard in Svelte 5 |
+| [alfred-server](https://github.com/platteXDlol/alfred-server)     | Backend in Go; serves this dashboard                                                        |
+| `alfred-web` (this)                                               | Dashboard in Svelte 5                                                                       |
 
 ## Stack (decided)
+
 - **Svelte 5** – small bundle, fast; components can be reused later in the Tauri desktop app.
-- Exact tooling (SvelteKit or plain Vite, test runner, API generator, mocking) is decided in tickets W1/W2 (ask first).
+- **SvelteKit + `adapter-static`** as a single-page app (`ssr = false`, fallback `index.html`); the build in `build/` is served by `alfred-server`.
+- **TypeScript**, **pnpm** (version pinned in `packageManager`), Node 24.
+- **Vitest + Testing Library + jsdom** for unit and component tests (no real browser); test files next to the code as `*.test.ts`.
+- **ESLint + Prettier** (config from the official `sv` template), **svelte-check** for types.
+- API generator and mocking are decided in W2 (ask first).
 
 ## Working rules (all Alfred repos – mandatory)
 
@@ -39,4 +45,13 @@ Work items: [docs/TICKETS.md](docs/TICKETS.md).
 
 ## Commands
 
-Defined in ticket W1 (expected: dev, test, lint, type check, build, one combined check command). Update this section in W1.
+```sh
+pnpm install     # once after clone
+pnpm dev         # dev server
+pnpm check       # everything CI runs: typecheck, lint, test, build – must pass before a PR
+pnpm typecheck   # svelte-check
+pnpm lint        # Prettier check + ESLint
+pnpm format      # fix formatting
+pnpm test        # Vitest once (pnpm test:watch while working)
+pnpm build       # static site in build/
+```
