@@ -1,6 +1,6 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { api } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { SERVER_UNREACHABLE } from '#lib/auth.ts';
@@ -8,8 +8,9 @@
 	import Field from '#lib/components/Field.svelte';
 
 	type Provider = components['schemas']['Provider'];
-	type Props = { onsaved: (provider: Provider) => void; onclose: () => void };
-	let { onsaved, onclose }: Props = $props();
+	// Without a provider the dialog adds one, with a provider it edits it.
+	type Props = { provider?: Provider; onsaved: (provider: Provider) => void; onclose: () => void };
+	let { provider, onsaved, onclose }: Props = $props();
 
 	const KINDS = [
 		{ value: 'openai-compatible', label: 'OpenAI-compatible' },
@@ -20,10 +21,13 @@
 	const titleId = $props.id();
 	onMount(() => dialog.showModal());
 
-	let name = $state('');
-	let kind = $state<Provider['kind']>('openai-compatible');
-	let baseUrl = $state('');
+	// The dialog is created fresh for each open, so copying the props once is intended.
+	const start = untrack(() => provider);
+	let name = $state(start?.name ?? '');
+	let kind = $state<Provider['kind']>(start?.kind ?? 'openai-compatible');
+	let baseUrl = $state(start?.baseUrl ?? '');
 	let apiKey = $state('');
+	let removeKey = $state(false);
 	let errors = $state<Record<string, string>>({});
 	let failure = $state<{ title: string; text?: string }>();
 	let busy = $state(false);
@@ -34,9 +38,14 @@
 		failure = undefined;
 		busy = true;
 		try {
-			const { data, error } = await api.POST('/providers', {
-				body: { name, kind, baseUrl, ...(apiKey && { apiKey }) }
-			});
+			// Only a typed key is sent: on update an empty string would delete the stored key.
+			const key = apiKey && { apiKey };
+			const { data, error } = start
+				? await api.PATCH('/providers/{id}', {
+						params: { path: { id: start.id } },
+						body: { name, baseUrl, ...(removeKey ? { apiKey: null } : key) }
+					})
+				: await api.POST('/providers', { body: { name, kind, baseUrl, ...key } });
 			if (data) {
 				onsaved(data);
 				dialog.close();
@@ -54,7 +63,7 @@
 <dialog bind:this={dialog} aria-labelledby={titleId} {onclose}>
 	<form novalidate onsubmit={submit}>
 		<div class="head">
-			<h2 id={titleId}>Add provider</h2>
+			<h2 id={titleId}>{start ? 'Edit provider' : 'Add provider'}</h2>
 			<button class="btn ghost" type="button" aria-label="Close" onclick={() => dialog.close()}>
 				<X size={16} aria-hidden="true" />
 			</button>
@@ -66,13 +75,21 @@
 				error={errors.name}
 				help="A name you will recognise later."
 			/>
-			<Field
-				label="Kind"
-				bind:value={kind}
-				options={KINDS}
-				error={errors.kind}
-				help="Most local servers use the OpenAI format."
-			/>
+			{#if start}
+				<div class="readonly">
+					<span class="label">Kind</span>
+					<span>{KINDS.find((k) => k.value === start.kind)?.label}</span>
+					<span class="help">Cannot be changed. Add a new provider for another kind.</span>
+				</div>
+			{:else}
+				<Field
+					label="Kind"
+					bind:value={kind}
+					options={KINDS}
+					error={errors.kind}
+					help="Most local servers use the OpenAI format."
+				/>
+			{/if}
 			<Field
 				label="Base URL"
 				bind:value={baseUrl}
@@ -81,14 +98,29 @@
 				inputmode="url"
 				spellcheck="false"
 			/>
-			<Field
-				label="API key (optional)"
-				type="password"
-				bind:value={apiKey}
-				error={errors.apiKey}
-				help="Stored encrypted and never shown again. Leave empty for local servers."
-				autocomplete="off"
-			/>
+			{#if start?.hasApiKey}
+				<Field
+					label="New API key"
+					type="password"
+					bind:value={apiKey}
+					error={errors.apiKey}
+					help="Leave empty to keep the stored key."
+					autocomplete="off"
+					disabled={removeKey}
+				/>
+				<label class="check">
+					<input type="checkbox" bind:checked={removeKey} />Remove the stored key
+				</label>
+			{:else}
+				<Field
+					label="API key (optional)"
+					type="password"
+					bind:value={apiKey}
+					error={errors.apiKey}
+					help="Stored encrypted and never shown again. Leave empty for local servers."
+					autocomplete="off"
+				/>
+			{/if}
 			{#if failure}<ErrorState title={failure.title} text={failure.text} />{/if}
 		</div>
 		<div class="foot">
@@ -131,6 +163,40 @@
 		display: grid;
 		gap: 16px;
 		padding: 16px;
+	}
+
+	.readonly {
+		display: grid;
+		gap: 4px;
+	}
+
+	.label {
+		font-weight: 500;
+	}
+
+	.help {
+		font-size: 12.5px;
+		color: var(--muted);
+	}
+
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 32px;
+	}
+
+	.check input {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: var(--accent);
+	}
+
+	@media (pointer: coarse) {
+		.check {
+			min-height: 44px;
+		}
 	}
 
 	.foot {

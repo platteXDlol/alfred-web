@@ -143,6 +143,54 @@ describe('providers page', () => {
 		expect(dialog.getByLabelText('Name')).toHaveValue('Box');
 	});
 
+	it('edits name and address, keeps the stored key and shows kind read-only', async () => {
+		render(Page);
+		const anthropic = within(await row('Anthropic'));
+		await fireEvent.click(anthropic.getByRole('button', { name: 'Edit Anthropic' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Edit provider' }));
+		expect(dialog.getByLabelText('Name')).toHaveValue('Anthropic');
+		expect(dialog.getByLabelText('Base URL')).toHaveValue('https://api.anthropic.com');
+		expect(dialog.queryByRole('combobox')).not.toBeInTheDocument();
+		expect(dialog.getByText('Anthropic-compatible')).toBeInTheDocument();
+		expect(dialog.getByLabelText('New API key')).toHaveAccessibleDescription(
+			/Leave empty to keep the stored key/
+		);
+
+		await fill({ Name: 'Claude', 'Base URL': 'https://proxy.example.com' });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+		const edited = within(await row('Claude'));
+		expect(edited.getByText('https://proxy.example.com')).toBeInTheDocument();
+		expect(edited.getByText('Saved')).toBeInTheDocument();
+		expect(mock.providers.find((p) => p.id === 'prov_anthropic')?.hasApiKey).toBe(true);
+	});
+
+	it('removes the stored key only on save', async () => {
+		render(Page);
+		const anthropic = within(await row('Anthropic'));
+		await fireEvent.click(anthropic.getByRole('button', { name: 'Edit Anthropic' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Edit provider' }));
+		await fireEvent.click(dialog.getByRole('checkbox', { name: 'Remove the stored key' }));
+		expect(dialog.getByLabelText('New API key')).toBeDisabled();
+		expect(mock.providers.find((p) => p.id === 'prov_anthropic')?.hasApiKey).toBe(true);
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+		expect(await anthropic.findByText('None')).toBeInTheDocument();
+		expect(mock.providers.find((p) => p.id === 'prov_anthropic')?.hasApiKey).toBe(false);
+	});
+
+	it('adds a key to a provider without one and resets its test result', async () => {
+		render(Page);
+		const ollama = within(await row('Ollama (local)'));
+		await fireEvent.click(ollama.getByRole('button', { name: 'Test Ollama (local)' }));
+		await ollama.findByText(/Connected/);
+		await fireEvent.click(ollama.getByRole('button', { name: 'Edit Ollama (local)' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Edit provider' }));
+		expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument();
+		await fill({ 'API key (optional)': 'sk-new' });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+		expect(await ollama.findByText('Saved')).toBeInTheDocument();
+		expect(ollama.getByText('Not tested yet')).toBeInTheDocument();
+	});
+
 	it('shows loading first', () => {
 		render(Page);
 		expect(screen.getByRole('status')).toHaveTextContent('Loading');

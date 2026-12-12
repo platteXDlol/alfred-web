@@ -35,8 +35,17 @@
 	}
 	void load();
 
-	let adding = $state(false);
-	const added = (provider: Provider) => providers?.push(provider);
+	// undefined: closed; {}: add; { provider }: edit.
+	let dialog = $state<{ provider?: Provider }>();
+
+	function saved(provider: Provider) {
+		if (!providers) return;
+		const index = providers.findIndex((p) => p.id === provider.id);
+		if (index < 0) providers.push(provider);
+		else providers[index] = provider;
+		// Address or key may have changed, so an old test result no longer applies.
+		delete tests[provider.id];
+	}
 
 	// Test results live only for this visit: the server does not store them.
 	let tests = $state<Record<string, TestResult | 'running'>>({});
@@ -57,8 +66,8 @@
 	}
 </script>
 
-{#if adding && providers}
-	<ProviderDialog onsaved={added} onclose={() => (adding = false)} />
+{#if dialog}
+	<ProviderDialog provider={dialog.provider} onsaved={saved} onclose={() => (dialog = undefined)} />
 {/if}
 
 {#snippet list(title: string, items: string[], none: string)}
@@ -84,7 +93,7 @@
 		<p class="muted">Servers Alfred uses for language, speech recognition and voice.</p>
 	</div>
 	{#if providers?.length}
-		<button class="btn primary" type="button" onclick={() => (adding = true)}>
+		<button class="btn primary" type="button" onclick={() => (dialog = {})}>
 			<Plus size={16} aria-hidden="true" />Add provider
 		</button>
 	{/if}
@@ -104,7 +113,7 @@
 		title="No providers yet"
 		text="Add the server that runs your language model, for example Ollama on your network."
 	>
-		<button class="btn primary" type="button" onclick={() => (adding = true)}>
+		<button class="btn primary" type="button" onclick={() => (dialog = {})}>
 			<Plus size={16} aria-hidden="true" />Add provider
 		</button>
 	</EmptyState>
@@ -175,6 +184,14 @@
 									onclick={() => runTest(provider.id)}
 								>
 									Test
+								</button>
+								<button
+									class="btn ghost"
+									type="button"
+									aria-label="Edit {provider.name}"
+									onclick={() => (dialog = { provider })}
+								>
+									Edit
 								</button>
 							</div>
 						</td>
