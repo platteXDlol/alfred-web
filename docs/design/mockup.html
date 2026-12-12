@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Providers · Alfred</title>
+		<style>
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+			}
+			body {
+				font:
+					14px/1.5 system-ui,
+					-apple-system,
+					'Segoe UI',
+					Roboto,
+					'Helvetica Neue',
+					sans-serif;
+				background: var(--bg);
+				color: var(--text);
+				-webkit-font-smoothing: antialiased;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.sr-only {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip: rect(0 0 0 0);
+				white-space: nowrap;
+			}
+			svg.i {
+				width: 16px;
+				height: 16px;
+				flex: none;
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 1.75;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+			}
+			button,
+			input,
+			select {
+				font: inherit;
+				color: inherit;
+			}
+			h1,
+			h2,
+			h3 {
+				margin: 0;
+				font-weight: 600;
+				letter-spacing: -0.01em;
+			}
+			h1 {
+				font-size: 18px;
+			}
+			h2 {
+				font-size: 14px;
+			}
+			.muted {
+				color: var(--muted);
+			}
+			.mono {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+				font-size: 12.5px;
+			}
+
+			/* Shell: narrow icon rail + main */
+			.app {
+				display: grid;
+				grid-template-columns: 72px 1fr;
+				min-height: 100%;
+			}
+			.rail {
+				background: var(--rail);
+				border-right: 1px solid var(--border);
+				display: flex;
+				flex-direction: column;
+				align-items: stretch;
+				padding: 12px 8px;
+				gap: 2px;
+			}
+			.logo {
+				display: grid;
+				place-items: center;
+				width: 32px;
+				height: 32px;
+				margin: 0 auto 14px;
+				border-radius: 8px;
+				background: var(--text);
+				color: var(--bg);
+				font-weight: 600;
+			}
+			.rail a {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 3px;
+				padding: 8px 2px;
+				border-radius: 6px;
+				color: var(--muted);
+				text-decoration: none;
+				font-size: 11px;
+				line-height: 1.2;
+				text-align: center;
+			}
+			.rail a svg {
+				width: 18px;
+				height: 18px;
+			}
+			.rail a:hover {
+				background: var(--subtle);
+				color: var(--text);
+			}
+			.rail a[aria-current='page'] {
+				background: var(--subtle);
+				color: var(--text);
+				font-weight: 500;
+			}
+			.rail a[aria-current='page'] svg {
+				color: var(--accent);
+			}
+
+			.top {
+				display: flex;
+				align-items: center;
+				gap: 16px;
+				height: 56px;
+				padding: 0 28px;
+				border-bottom: 1px solid var(--border);
+			}
+			.top .crumb {
+				color: var(--muted);
+			}
+			.top .right {
+				margin-left: auto;
+				display: flex;
+				align-items: center;
+				gap: 16px;
+			}
+			.conn {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				font-size: 12.5px;
+				color: var(--muted);
+			}
+			.dot {
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+				background: currentColor;
+				display: inline-block;
+				flex: none;
+			}
+			.conn .dot {
+				color: var(--success);
+			}
+
+			/* Segmented theme toggle */
+			.seg {
+				display: inline-flex;
+				border: 1px solid var(--control);
+				border-radius: 6px;
+				padding: 2px;
+				gap: 2px;
+			}
+			.seg label {
+				display: flex;
+				align-items: center;
+				gap: 5px;
+				padding: 3px 8px;
+				border-radius: 4px;
+				font-size: 12.5px;
+				color: var(--muted);
+				cursor: pointer;
+			}
+			.seg input {
+				position: absolute;
+				opacity: 0;
+				pointer-events: none;
+			}
+			.seg label:has(input:checked) {
+				background: var(--subtle);
+				color: var(--text);
+				font-weight: 500;
+			}
+			.seg label:has(input:focus-visible) {
+				outline: 2px solid var(--accent);
+				outline-offset: 1px;
+			}
+
+			main {
+				padding: 24px 28px 48px;
+				display: grid;
+				gap: 32px;
+				max-width: 1240px;
+			}
+			.section-head {
+				display: flex;
+				align-items: end;
+				justify-content: space-between;
+				gap: 16px;
+				margin-bottom: 12px;
+			}
+			.section-head p {
+				margin: 2px 0 0;
+				color: var(--muted);
+			}
+
+			/* Buttons */
+			.btn {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				height: 32px;
+				padding: 0 12px;
+				border-radius: 6px;
+				border: 1px solid var(--control);
+				background: var(--bg);
+				cursor: pointer;
+				font-weight: 500;
+				white-space: nowrap;
+			}
+			.btn:hover {
+				background: var(--subtle);
+			}
+			.btn.primary {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: var(--onAccent);
+			}
+			.btn.primary:hover {
+				filter: brightness(1.08);
+			}
+			.btn.ghost {
+				border-color: transparent;
+				background: transparent;
+				height: 28px;
+				padding: 0 8px;
+				color: var(--muted);
+			}
+			.btn.ghost:hover {
+				background: var(--subtle);
+				color: var(--text);
+			}
+
+			/* Tables */
+			.table {
+				width: 100%;
+				border-collapse: collapse;
+				border: 1px solid var(--border);
+				border-radius: 8px;
+				overflow: hidden;
+			}
+			.table th {
+				text-align: left;
+				font-weight: 500;
+				font-size: 12.5px;
+				color: var(--muted);
+				background: var(--rail);
+				padding: 8px 12px;
+				border-bottom: 1px solid var(--border);
+			}
+			.table td {
+				padding: 10px 12px;
+				border-bottom: 1px solid var(--border);
+				vertical-align: middle;
+			}
+			.table tr:last-child td {
+				border-bottom: 0;
+			}
+			.table tbody tr:hover {
+				background: var(--rail);
+			}
+			.name {
+				font-weight: 500;
+			}
+			.sub {
+				font-size: 12.5px;
+				color: var(--muted);
+			}
+			.tag {
+				display: inline-flex;
+				align-items: center;
+				gap: 5px;
+				font-size: 12.5px;
+				color: var(--muted);
+			}
+			.tag.ok {
+				color: var(--success);
+			}
+			.row-actions {
+				display: flex;
+				justify-content: end;
+				gap: 2px;
+			}
+
+			/* Two-column area */
+			.cols {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+				gap: 32px;
+				align-items: start;
+			}
+			.panel {
+				border: 1px solid var(--border);
+				border-radius: 8px;
+			}
+			.panel-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				padding: 12px 16px;
+				border-bottom: 1px solid var(--border);
+			}
+			.panel-body {
+				padding: 16px;
+			}
+			.panel-foot {
+				display: flex;
+				justify-content: end;
+				gap: 8px;
+				padding: 12px 16px;
+				border-top: 1px solid var(--border);
+				background: var(--rail);
+				border-radius: 0 0 8px 8px;
+			}
+
+			/* Form */
+			.field {
+				display: grid;
+				gap: 4px;
+				margin-bottom: 16px;
+			}
+			.field label {
+				font-weight: 500;
+			}
+			.field input,
+			.field select {
+				height: 34px;
+				padding: 0 10px;
+				border: 1px solid var(--control);
+				border-radius: 6px;
+				background: var(--bg);
+			}
+			.help {
+				font-size: 12.5px;
+				color: var(--muted);
+			}
+			.field.invalid input {
+				border-color: var(--danger);
+				box-shadow: 0 0 0 1px var(--danger);
+			}
+			.error {
+				display: flex;
+				align-items: center;
+				gap: 5px;
+				font-size: 12.5px;
+				color: var(--danger);
+			}
+			details summary {
+				cursor: pointer;
+				font-weight: 500;
+				color: var(--muted);
+				list-style: none;
+				display: flex;
+				align-items: center;
+				gap: 4px;
+			}
+			details summary::-webkit-details-marker {
+				display: none;
+			}
+			details[open] summary svg {
+				transform: rotate(90deg);
+			}
+			details .field {
+				margin: 12px 0 0;
+			}
+
+			/* Pairing */
+			.pair {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-top: 12px;
+				padding: 12px 16px;
+				border: 1px dashed var(--control);
+				border-radius: 8px;
+			}
+			.code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+				font-size: 22px;
+				font-weight: 600;
+				letter-spacing: 0.12em;
+			}
+
+			/* States */
+			.states {
+				display: grid;
+				grid-template-columns: repeat(3, 1fr);
+				gap: 16px;
+			}
+			.state {
+				border: 1px solid var(--border);
+				border-radius: 8px;
+				padding: 24px;
+				min-height: 150px;
+				display: grid;
+				align-content: center;
+				justify-items: center;
+				text-align: center;
+				gap: 8px;
+			}
+			.state .ico {
+				display: grid;
+				place-items: center;
+				width: 36px;
+				height: 36px;
+				border-radius: 8px;
+				background: var(--subtle);
+				color: var(--muted);
+			}
+			.skel {
+				height: 10px;
+				width: 100%;
+				border-radius: 4px;
+				background: var(--subtle);
+				animation: pulse 1.4s ease-in-out infinite;
+			}
+			.skel.s {
+				width: 60%;
+			}
+			@keyframes pulse {
+				50% {
+					opacity: 0.5;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.skel {
+					animation: none;
+				}
+			}
+			.alert {
+				display: flex;
+				gap: 10px;
+				align-items: start;
+				text-align: left;
+				width: 100%;
+				padding: 10px 12px;
+				border: 1px solid var(--danger);
+				border-radius: 6px;
+			}
+			.alert svg {
+				color: var(--danger);
+				margin-top: 2px;
+			}
+			.alert strong {
+				font-weight: 500;
+			}
+
+			/* Review-only token table */
+			.tokens {
+				display: grid;
+				grid-template-columns: repeat(2, 1fr);
+				gap: 24px;
+				font-size: 12.5px;
+			}
+			.tok {
+				display: grid;
+				grid-template-columns: 20px 1fr auto;
+				gap: 8px;
+				align-items: center;
+				padding: 3px 0;
+			}
+			.tok i {
+				width: 20px;
+				height: 14px;
+				border-radius: 3px;
+				border: 1px solid var(--control);
+			}
+			.review {
+				border-top: 1px dashed var(--control);
+				padding-top: 24px;
+			}
+		</style>
+	</head>
+	<body>
+		<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+			<symbol id="home" viewBox="0 0 24 24">
+				<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+			</symbol>
+			<symbol id="mic" viewBox="0 0 24 24">
+				<rect x="9" y="3" width="6" height="11" rx="3" />
+				<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+			</symbol>
+			<symbol id="server" viewBox="0 0 24 24">
+				<rect x="3" y="4" width="18" height="7" rx="1.5" />
+				<rect x="3" y="13" width="18" height="7" rx="1.5" />
+				<path d="M7 7.5h.01M7 16.5h.01" />
+			</symbol>
+			<symbol id="speaker" viewBox="0 0 24 24">
+				<rect x="5" y="3" width="14" height="18" rx="2" />
+				<circle cx="12" cy="14" r="3" />
+				<path d="M12 7h.01" />
+			</symbol>
+			<symbol id="gear" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="3" />
+				<path
+					d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+				/>
+			</symbol>
+			<symbol id="book" viewBox="0 0 24 24">
+				<path
+					d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"
+				/>
+			</symbol>
+			<symbol id="clock" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="9" />
+				<path d="M12 7v5l3 2" />
+			</symbol>
+			<symbol id="lock" viewBox="0 0 24 24">
+				<rect x="5" y="11" width="14" height="10" rx="2" />
+				<path d="M8 11V7a4 4 0 0 1 8 0v4" />
+			</symbol>
+			<symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10" /></symbol>
+			<symbol id="alert" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="9" />
+				<path d="M12 8v4.5M12 16h.01" />
+			</symbol>
+			<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+			<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+			<symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+			<symbol id="sun" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="4" />
+				<path
+					d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+				/>
+			</symbol>
+			<symbol id="moon" viewBox="0 0 24 24">
+				<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+			</symbol>
+			<symbol id="monitor" viewBox="0 0 24 24">
+				<rect x="3" y="4" width="18" height="12" rx="2" />
+				<path d="M8 20h8M12 16v4" />
+			</symbol>
+		</svg>
+
+		<div class="app">
+			<nav class="rail" aria-label="Main">
+				<div class="logo" aria-hidden="true">A</div>
+				<a href="#"
+					><svg class="i"><use href="#home" /></svg>Home</a
+				>
+				<a href="#"
+					><svg class="i"><use href="#mic" /></svg>Talk</a
+				>
+				<a href="#" aria-current="page"
+					><svg class="i"><use href="#server" /></svg>Providers</a
+				>
+				<a href="#"
+					><svg class="i"><use href="#speaker" /></svg>Devices</a
+				>
+				<a href="#"
+					><svg class="i"><use href="#gear" /></svg>Settings</a
+				>
+				<a href="#"
+					><svg class="i"><use href="#book" /></svg>Memory</a
+				>
+				<a href="#"
+					><svg class="i"><use href="#clock" /></svg>Timings</a
+				>
+			</nav>
+
+			<div>
+				<header class="top">
+					<span
+						><span class="crumb">Alfred /</span>
+						<strong style="font-weight: 500">Providers</strong></span
+					>
+					<div class="right">
+						<span class="conn"
+							><span class="dot" aria-hidden="true"></span>Server 0.1.0 · connected</span
+						>
+						<form class="seg" aria-label="Theme" role="radiogroup">
+							<label
+								><input type="radio" name="theme" value="system" checked /><svg
+									class="i"
+									aria-hidden="true"
+								>
+									<use href="#monitor" /></svg
+								>System</label
+							>
+							<label
+								><input type="radio" name="theme" value="light" /><svg class="i" aria-hidden="true">
+									<use href="#sun" /></svg
+								>Light</label
+							>
+							<label
+								><input type="radio" name="theme" value="dark" /><svg class="i" aria-hidden="true">
+									<use href="#moon" /></svg
+								>Dark</label
+							>
+						</form>
+					</div>
+				</header>
+
+				<main>
+					<section aria-labelledby="h-prov">
+						<div class="section-head">
+							<div>
+								<h1 id="h-prov">Providers</h1>
+								<p>Servers Alfred uses for language, speech recognition and voice.</p>
+							</div>
+							<button class="btn primary" type="button">
+								<svg class="i" aria-hidden="true"><use href="#plus" /></svg>Add provider
+							</button>
+						</div>
+						<table class="table">
+							<thead>
+								<tr>
+									<th>Name</th>
+									<th>Address</th>
+									<th>API key</th>
+									<th>Last test</th>
+									<th><span class="sr-only">Actions</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr>
+									<td>
+										<div class="name">Ollama (local)</div>
+										<div class="sub">OpenAI-compatible</div>
+									</td>
+									<td class="mono">http://192.168.1.20:11434/v1</td>
+									<td><span class="tag">None</span></td>
+									<td>
+										<span class="tag ok"
+											><svg class="i" aria-hidden="true"><use href="#check" /></svg>Connected · 4
+											models, 6 voices</span
+										>
+									</td>
+									<td>
+										<div class="row-actions">
+											<button class="btn ghost" type="button">Test</button
+											><button class="btn ghost" type="button">Edit</button>
+										</div>
+									</td>
+								</tr>
+								<tr>
+									<td>
+										<div class="name">audio.cpp</div>
+										<div class="sub">OpenAI-compatible</div>
+									</td>
+									<td class="mono">http://192.168.1.30:8080</td>
+									<td><span class="tag">None</span></td>
+									<td><span class="tag">Not tested yet</span></td>
+									<td>
+										<div class="row-actions">
+											<button class="btn ghost" type="button">Test</button
+											><button class="btn ghost" type="button">Edit</button>
+										</div>
+									</td>
+								</tr>
+								<tr>
+									<td>
+										<div class="name">Anthropic</div>
+										<div class="sub">Anthropic-compatible</div>
+									</td>
+									<td class="mono">https://api.anthropic.com</td>
+									<td>
+										<span class="tag"
+											><svg class="i" aria-hidden="true"><use href="#lock" /></svg>Saved</span
+										>
+									</td>
+									<td><span class="tag">Not tested yet</span></td>
+									<td>
+										<div class="row-actions">
+											<button class="btn ghost" type="button">Test</button
+											><button class="btn ghost" type="button">Edit</button>
+										</div>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</section>
+
+					<div class="cols">
+						<section class="panel" aria-labelledby="h-add">
+							<div class="panel-head">
+								<h2 id="h-add">Add provider</h2>
+								<button class="btn ghost" type="button" aria-label="Close">
+									<svg class="i"><use href="#x" /></svg>
+								</button>
+							</div>
+							<div class="panel-body">
+								<div class="field">
+									<label for="n">Name</label
+									><input id="n" value="Kitchen GPU" aria-describedby="n-h" /><span
+										class="help"
+										id="n-h"
+										>A name you will recognise later.</span
+									>
+								</div>
+								<div class="field">
+									<label for="k">Kind</label
+									><select id="k" aria-describedby="k-h">
+										<option>OpenAI-compatible</option>
+										<option>Anthropic-compatible</option></select
+									><span class="help" id="k-h">Most local servers use the OpenAI format.</span>
+								</div>
+								<div class="field invalid">
+									<label for="u">Base URL</label
+									><input
+										id="u"
+										value="192.168.1.40:8000"
+										aria-invalid="true"
+										aria-describedby="u-e"
+									/><span class="error" id="u-e"
+										><svg class="i" aria-hidden="true"><use href="#alert" /></svg>Start the address
+										with http:// or https://</span
+									>
+								</div>
+								<div class="field">
+									<label for="key"
+										>API key <span class="muted" style="font-weight: 400">(optional)</span></label
+									><input id="key" type="password" aria-describedby="key-h" /><span
+										class="help"
+										id="key-h"
+										>Stored encrypted. Leave empty for local servers.</span
+									>
+								</div>
+								<details>
+									<summary>
+										<svg class="i" aria-hidden="true"><use href="#chev" /></svg>Advanced
+									</summary>
+									<div class="field">
+										<label for="t">Timeout in seconds</label
+										><input id="t" value="30" aria-describedby="t-h" /><span class="help" id="t-h"
+											>How long to wait for an answer.</span
+										>
+									</div>
+								</details>
+							</div>
+							<div class="panel-foot">
+								<button class="btn" type="button">Cancel</button
+								><button class="btn primary" type="button">Save provider</button>
+							</div>
+						</section>
+
+						<section aria-labelledby="h-dev">
+							<div class="section-head">
+								<div>
+									<h2 id="h-dev">Devices</h2>
+									<p>Speakers paired with this server.</p>
+								</div>
+								<button class="btn" type="button">Create pairing code</button>
+							</div>
+							<table class="table">
+								<thead>
+									<tr>
+										<th>Device</th>
+										<th>Room</th>
+										<th>Status</th>
+									</tr>
+								</thead>
+								<tbody>
+									<tr>
+										<td class="name">Kitchen speaker</td>
+										<td>Kitchen</td>
+										<td>
+											<span class="tag ok"><span class="dot" aria-hidden="true"></span>Online</span>
+										</td>
+									</tr>
+									<tr>
+										<td class="name">Bedroom speaker</td>
+										<td>Bedroom</td>
+										<td>
+											<span class="tag"
+												><span
+													class="dot"
+													aria-hidden="true"
+													style="background: none; border: 1.5px solid currentColor"
+												></span
+												>Offline</span
+											>
+										</td>
+									</tr>
+								</tbody>
+							</table>
+							<div class="pair">
+								<div>
+									<div class="sub">Pairing code</div>
+									<div class="code">482 913</div>
+								</div>
+								<div class="sub">Expires in 9:41</div>
+							</div>
+						</section>
+					</div>
+
+					<section class="review" aria-labelledby="h-states">
+						<div class="section-head">
+							<div>
+								<h2 id="h-states">Shared states</h2>
+								<p>Used on every page.</p>
+							</div>
+						</div>
+						<div class="states">
+							<div class="state">
+								<span class="ico"
+									><svg class="i" aria-hidden="true"><use href="#speaker" /></svg></span
+								><strong style="font-weight: 500">No devices yet</strong
+								><span class="muted">Pair a speaker to talk to Alfred in a room.</span
+								><button class="btn" type="button">Create pairing code</button>
+							</div>
+							<div class="state" aria-busy="true">
+								<span class="sr-only">Loading</span>
+								<div class="skel"></div>
+								<div class="skel"></div>
+								<div class="skel s"></div>
+							</div>
+							<div class="state">
+								<div class="alert" role="alert">
+									<svg class="i" aria-hidden="true"><use href="#alert" /></svg>
+									<div>
+										<strong>Server not reachable</strong>
+										<div class="muted">Check that Alfred is running, then try again.</div>
+									</div>
+								</div>
+								<button class="btn" type="button">Retry</button>
+							</div>
+						</div>
+					</section>
+
+					<section class="review" aria-labelledby="h-tok">
+						<div class="section-head">
+							<div>
+								<h2 id="h-tok">Design tokens</h2>
+								<p>
+									Mockup review only. These become CSS variables. Every text pair meets WCAG AA.
+								</p>
+							</div>
+						</div>
+						<div class="tokens" id="tokens"></div>
+					</section>
+				</main>
+			</div>
+		</div>
+
+		<script>
+			const PALETTE = {
+				light: {
+					bg: '#ffffff',
+					rail: '#f7f7f8',
+					subtle: '#efeff2',
+					border: '#e4e4e7',
+					control: '#8b8b94',
+					text: '#18181b',
+					muted: '#5c5c66',
+					accent: '#4f46e5',
+					onAccent: '#ffffff',
+					danger: '#c81e1e',
+					success: '#137333'
+				},
+				dark: {
+					bg: '#0e0e11',
+					rail: '#141417',
+					subtle: '#222227',
+					border: '#2a2a30',
+					control: '#71717c',
+					text: '#f4f4f5',
+					muted: '#a1a1aa',
+					accent: '#8b93f8',
+					onAccent: '#11123a',
+					danger: '#f87171',
+					success: '#4ade80'
+				}
+			};
+			const LABELS = {
+				bg: 'Background',
+				rail: 'Sidebar / table head',
+				subtle: 'Hover / selected',
+				border: 'Divider',
+				control: 'Input and button border',
+				text: 'Text',
+				muted: 'Muted text',
+				accent: 'Accent',
+				onAccent: 'Text on accent',
+				danger: 'Danger',
+				success: 'Success'
+			};
+			const form = document.querySelector('.seg');
+			const dark = matchMedia('(prefers-color-scheme: dark)');
+			form.theme.value = localStorage.getItem('theme') || 'system';
+			function apply() {
+				const t = form.theme.value,
+					mode = t === 'system' ? (dark.matches ? 'dark' : 'light') : t;
+				localStorage.setItem('theme', t);
+				for (const [k, v] of Object.entries(PALETTE[mode]))
+					document.documentElement.style.setProperty('--' + k, v);
+				document.documentElement.style.colorScheme = mode;
+			}
+			document.getElementById('tokens').innerHTML = ['light', 'dark']
+				.map(
+					(m) =>
+						'<div><h3 style="font-size:12.5px;margin-bottom:6px">' +
+						m[0].toUpperCase() +
+						m.slice(1) +
+						'</h3>' +
+						Object.entries(PALETTE[m])
+							.map(
+								([k, v]) =>
+									'<div class="tok"><i style="background:' +
+									v +
+									'"></i><span>' +
+									LABELS[k] +
+									'</span><span class="mono">' +
+									v +
+									'</span></div>'
+							)
+							.join('') +
+						'</div>'
+				)
+				.join('');
+			form.addEventListener('change', apply);
+			dark.addEventListener('change', apply);
+			apply();
+		</script>
+	</body>
+</html>
