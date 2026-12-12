@@ -9,6 +9,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import ProviderDialog from './ProviderDialog.svelte';
 
 	type Provider = components['schemas']['Provider'];
 	type TestResult = components['schemas']['ProviderTestResult'];
@@ -34,6 +35,9 @@
 	}
 	void load();
 
+	let adding = $state(false);
+	const added = (provider: Provider) => providers?.push(provider);
+
 	// Test results live only for this visit: the server does not store them.
 	let tests = $state<Record<string, TestResult | 'running'>>({});
 	let expanded = $state<Record<string, boolean>>({});
@@ -52,6 +56,10 @@
 		}
 	}
 </script>
+
+{#if adding && providers}
+	<ProviderDialog onsaved={added} onclose={() => (adding = false)} />
+{/if}
 
 {#snippet list(title: string, items: string[], none: string)}
 	<div>
@@ -76,7 +84,7 @@
 		<p class="muted">Servers Alfred uses for language, speech recognition and voice.</p>
 	</div>
 	{#if providers?.length}
-		<button class="btn primary" type="button">
+		<button class="btn primary" type="button" onclick={() => (adding = true)}>
 			<Plus size={16} aria-hidden="true" />Add provider
 		</button>
 	{/if}
@@ -96,7 +104,7 @@
 		title="No providers yet"
 		text="Add the server that runs your language model, for example Ollama on your network."
 	>
-		<button class="btn primary" type="button">
+		<button class="btn primary" type="button" onclick={() => (adding = true)}>
 			<Plus size={16} aria-hidden="true" />Add provider
 		</button>
 	</EmptyState>

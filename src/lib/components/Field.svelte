@@ -7,8 +7,10 @@
 		value: string;
 		help?: string;
 		error?: string;
+		// Renders a <select> with these choices instead of a text input.
+		options?: { value: string; label: string }[];
 	};
-	let { label, value = $bindable(), help, error, ...input }: Props = $props();
+	let { label, value = $bindable(), help, error, options, ...input }: Props = $props();
 
 	const id = $props.id();
 	// Screen readers read the error first, then the help text.
@@ -19,13 +21,26 @@
 
 <div class="field">
 	<label for={id}>{label}</label>
-	<input
-		{id}
-		bind:value
-		aria-invalid={error ? 'true' : undefined}
-		aria-describedby={describedBy}
-		{...input}
-	/>
+	{#if options}
+		<select
+			{id}
+			bind:value
+			aria-invalid={error ? 'true' : undefined}
+			aria-describedby={describedBy}
+		>
+			{#each options as option (option.value)}
+				<option value={option.value}>{option.label}</option>
+			{/each}
+		</select>
+	{:else}
+		<input
+			{id}
+			bind:value
+			aria-invalid={error ? 'true' : undefined}
+			aria-describedby={describedBy}
+			{...input}
+		/>
+	{/if}
 	{#if error}
 		<span class="error" id="{id}-error"><CircleAlert size={14} aria-hidden="true" />{error}</span>
 	{/if}
@@ -42,7 +57,8 @@
 		font-weight: 500;
 	}
 
-	input {
+	input,
+	select {
 		min-height: 36px;
 		padding: 0 10px;
 		border: 1px solid var(--control);
@@ -50,7 +66,7 @@
 		background: var(--bg);
 	}
 
-	input[aria-invalid='true'] {
+	[aria-invalid='true'] {
 		border-color: var(--danger);
 		box-shadow: 0 0 0 1px var(--danger);
 	}
@@ -69,7 +85,8 @@
 	}
 
 	@media (pointer: coarse) {
-		input {
+		input,
+		select {
 			min-height: 44px;
 			font-size: 16px; /* below 16 px iOS zooms into the field */
 		}

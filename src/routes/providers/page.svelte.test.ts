@@ -1,9 +1,24 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { http, resetMock } from '../../mocks/handlers';
+import { http, mock, resetMock } from '../../mocks/handlers';
 import { server } from '../../mocks/node';
 import Page from './+page.svelte';
+
+async function openAdd() {
+	await fireEvent.click(await screen.findByRole('button', { name: 'Add provider' }));
+	return within(screen.getByRole('dialog', { name: 'Add provider' }));
+}
+
+// Only one dialog is open at a time, so labels are unique on the page.
+async function fill(fields: Record<string, string>) {
+	for (const [label, value] of Object.entries(fields)) {
+		const el = screen.getByLabelText(label);
+		await (el.tagName === 'SELECT'
+			? fireEvent.change(el, { target: { value } })
+			: fireEvent.input(el, { target: { value } }));
+	}
+}
 
 const row = async (name: string) =>
 	(await screen.findByText(name, { selector: '.name' })).closest('tr')!;
@@ -61,6 +76,71 @@ describe('providers page', () => {
 		const ollama = within(await row('Ollama (local)'));
 		await fireEvent.click(ollama.getByRole('button', { name: 'Test Ollama (local)' }));
 		expect(await ollama.findByText('Test failed: server not reachable.')).toBeInTheDocument();
+	});
+
+	it('adds a provider and never shows the key again', async () => {
+		render(Page);
+		const dialog = await openAdd();
+		await fill({
+			Name: 'Kitchen GPU',
+			Kind: 'anthropic-compatible',
+			'Base URL': 'https://llm.example.com/',
+			'API key (optional)': 'sk-secret'
+		});
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+
+		const added = within(await row('Kitchen GPU'));
+		expect(added.getByText('Anthropic-compatible')).toBeInTheDocument();
+		expect(added.getByText('https://llm.example.com')).toBeInTheDocument();
+		expect(added.getByText('Saved')).toBeInTheDocument();
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(document.body.innerHTML).not.toContain('sk-secret');
+		expect(mock.providers.at(-1)).toMatchObject({ name: 'Kitchen GPU', hasApiKey: true });
+	});
+
+	it('explains the fields and shows server errors at the right field', async () => {
+		render(Page);
+		const dialog = await openAdd();
+		expect(dialog.getByLabelText('Kind')).toHaveAccessibleDescription(/OpenAI format/);
+		expect(dialog.getByLabelText('API key (optional)')).toHaveAccessibleDescription(
+			/never shown again/
+		);
+		await fill({ Name: 'Box', 'Base URL': 'localhost:8000' });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+		expect(await dialog.findByText('Must start with http:// or https://.')).toBeInTheDocument();
+		expect(dialog.getByLabelText('Base URL')).toHaveAccessibleDescription(/Must start with http/);
+		expect(dialog.getByLabelText('Base URL')).toHaveValue('localhost:8000');
+		expect(mock.providers.some((p) => p.name === 'Box')).toBe(false);
+	});
+
+	it('adds the first provider from the empty state', async () => {
+		resetMock({ providers: [] });
+		render(Page);
+		const dialog = await openAdd();
+		await fill({ Name: 'Ollama', 'Base URL': 'http://ollama:11434/v1' });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+		expect(await row('Ollama')).toBeInTheDocument();
+		expect(screen.queryByText('No providers yet')).not.toBeInTheDocument();
+	});
+
+	it('closes without saving on cancel', async () => {
+		render(Page);
+		const before = mock.providers.length;
+		const dialog = await openAdd();
+		await fill({ Name: 'Nope', 'Base URL': 'http://nope' });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(mock.providers.length).toBe(before);
+	});
+
+	it('keeps the form when the server cannot be reached', async () => {
+		server.use(http.post('/providers', () => HttpResponse.error()));
+		render(Page);
+		const dialog = await openAdd();
+		await fill({ Name: 'Box', 'Base URL': 'http://box' });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
+		expect(await dialog.findByRole('alert')).toHaveTextContent('Server not reachable');
+		expect(dialog.getByLabelText('Name')).toHaveValue('Box');
 	});
 
 	it('shows loading first', () => {
