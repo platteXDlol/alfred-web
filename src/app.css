@@ -1,0 +1,154 @@
+/* Design tokens and base styles. Rules and contrast table: docs/DESIGN.md. */
+:root {
+	color-scheme: light;
+	--bg: #ffffff;
+	--rail: #f7f7f8;
+	--subtle: #efeff2;
+	--border: #e4e4e7;
+	--control: #8b8b94;
+	--text: #18181b;
+	--muted: #5c5c66;
+	--accent: #4f46e5;
+	--onAccent: #ffffff;
+	--danger: #c81e1e;
+	--success: #137333;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #0e0e11;
+	--rail: #141417;
+	--subtle: #222227;
+	--border: #2a2a30;
+	--control: #71717c;
+	--text: #f4f4f5;
+	--muted: #a1a1aa;
+	--accent: #8b93f8;
+	--onAccent: #11123a;
+	--danger: #f87171;
+	--success: #4ade80;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	min-height: 100%;
+}
+
+body {
+	font:
+		14px/1.5 system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		'Helvetica Neue',
+		sans-serif;
+	background: var(--bg);
+	color: var(--text);
+	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+h1 {
+	font-size: 18px;
+}
+
+h2 {
+	font-size: 14px;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--control);
+	border-radius: 6px;
+	background: var(--bg);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.btn:hover {
+	background: var(--subtle);
+}
+
+.btn.primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--onAccent);
+}
+
+.btn.primary:hover {
+	filter: brightness(1.08);
+}
+
+.btn.ghost {
+	border-color: transparent;
+	background: transparent;
+	color: var(--muted);
+}
+
+.btn.ghost:hover {
+	background: var(--subtle);
+	color: var(--text);
+}
+
+/* Touch screens: tap targets of at least 44 px. */
+@media (pointer: coarse) {
+	.btn {
+		min-height: 44px;
+		min-width: 44px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
