@@ -32,7 +32,7 @@
 			loadFailed = true;
 		}
 	}
-	load();
+	void load();
 
 	// Test results live only for this visit: the server does not store them.
 	let tests = $state<Record<string, TestResult | 'running'>>({});
