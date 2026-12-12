@@ -49,6 +49,10 @@ Work items: [docs/TICKETS.md](docs/TICKETS.md).
 - Develop and test against the **MSW mocks** typed from the contract; never require a running backend.
 - English UI text in v1. Every form field has a short plain-language help text; technical fields go under "Advanced".
 - Accessibility: keyboard usable, visible focus, WCAG AA contrast in light and dark.
+- Design: follow [docs/DESIGN.md](docs/DESIGN.md). Colours only through the CSS tokens in `src/app.css`
+  (never hard-coded); loading, empty and error use the components in `src/lib/components/`.
+- Mobile friendly: every page works from 320 px wide without sideways scrolling; tap targets ≥ 44 px.
+- Icons: `@lucide/svelte`, imported one by one (`import Sun from '@lucide/svelte/icons/sun'`).
 - Secrets (API keys, tokens) are write-only: show "saved" state, never the value.
 
 ## Commands
