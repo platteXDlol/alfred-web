@@ -1,0 +1,60 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
+import { describe, expect, it } from 'vitest';
+import AppShell from './AppShell.svelte';
+
+const children = createRawSnippet(() => ({ render: () => '<p>Page content</p>' }));
+const renderShell = (pathname = '/') => render(AppShell, { pathname, children });
+
+describe('app shell', () => {
+	it('renders the page content in the main area', () => {
+		renderShell();
+		expect(within(screen.getByRole('main')).getByText('Page content')).toBeInTheDocument();
+	});
+
+	it('marks Home as the current page', () => {
+		renderShell('/');
+		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
+		expect(within(rail).getByRole('link', { name: 'Home' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+	});
+
+	it('lists pages that are not built yet as unavailable, not as working links', () => {
+		renderShell();
+		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
+		for (const name of ['Talk', 'Providers', 'Devices', 'Settings', 'Memory', 'Timings']) {
+			const item = within(rail).getByRole('link', { name });
+			expect(item).toHaveAttribute('aria-disabled', 'true');
+			expect(item).not.toHaveAttribute('href');
+		}
+	});
+
+	it('opens the menu drawer and closes it again', async () => {
+		renderShell();
+		const drawer = screen.getByRole('dialog', { hidden: true });
+		expect(drawer).toHaveAttribute('aria-label', 'Menu');
+		expect(drawer).not.toHaveAttribute('open');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+		expect(drawer).toHaveAttribute('open');
+		expect(within(drawer).getByRole('link', { name: 'Home' })).toBeInTheDocument();
+
+		await fireEvent.click(within(drawer).getByRole('button', { name: 'Close menu' }));
+		expect(drawer).not.toHaveAttribute('open');
+	});
+
+	it('closes the drawer when a link in it is used', async () => {
+		renderShell();
+		await fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+		const drawer = screen.getByRole('dialog', { name: 'Menu' });
+		await fireEvent.click(within(drawer).getByRole('link', { name: 'Home' }));
+		expect(drawer).not.toHaveAttribute('open');
+	});
+
+	it('has the theme toggle', () => {
+		renderShell();
+		expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
+	});
+});

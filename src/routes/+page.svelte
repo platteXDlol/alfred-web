@@ -12,10 +12,8 @@
 	<title>Alfred</title>
 </svelte:head>
 
-<main>
-	<h1>Alfred</h1>
-	<p>The dashboard is under construction.</p>
-	{#await version then v}
-		<p>{v ? `Server version ${v}` : 'Server not reachable'}</p>
-	{/await}
-</main>
+<h1>Alfred</h1>
+<p>The dashboard is under construction.</p>
+{#await version then v}
+	<p>{v ? `Server version ${v}` : 'Server not reachable'}</p>
+{/await}

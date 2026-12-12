@@ -7,3 +7,16 @@ import { server } from './src/mocks/node';
 server.listen({ onUnhandledFrame: 'error' });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+
+// jsdom has no modal <dialog> support yet; enough of it for open/close tests.
+if (!('showModal' in HTMLDialogElement.prototype)) {
+	Object.assign(HTMLDialogElement.prototype, {
+		showModal(this: HTMLDialogElement) {
+			this.open = true;
+		},
+		close(this: HTMLDialogElement) {
+			this.open = false;
+			this.dispatchEvent(new Event('close'));
+		}
+	});
+}
