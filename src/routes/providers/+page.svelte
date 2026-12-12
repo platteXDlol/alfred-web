@@ -127,7 +127,7 @@
 		</button>
 	</EmptyState>
 {:else}
-	<!-- Scrolls inside its own box on small screens, never the page. -->
+	<!-- Below 768 px every row becomes a stacked block (see docs/DESIGN.md). -->
 	<div class="table-wrap">
 		<table>
 			<thead>
@@ -149,7 +149,10 @@
 							<div class="sub">{KIND_LABEL[provider.kind]}</div>
 						</td>
 						<td class="mono">{provider.baseUrl}</td>
-						<td class="sub">{provider.hasApiKey ? 'Saved' : 'None'}</td>
+						<td class="sub">
+							<span class="cell-label">API key:</span>
+							{provider.hasApiKey ? 'Saved' : 'None'}
+						</td>
 						<td>
 							<div class="status" aria-live="polite">
 								{#if test === 'running'}
@@ -333,5 +336,47 @@
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 		font-size: 12.5px;
 		overflow-wrap: anywhere;
+	}
+
+	.cell-label {
+		display: none;
+	}
+
+	/* Phones: stacked rows, so every button stays visible without sideways scrolling. */
+	@media (max-width: 767px) {
+		table,
+		tbody,
+		tr,
+		td {
+			display: block;
+		}
+
+		tr[hidden],
+		thead {
+			display: none;
+		}
+
+		tbody tr {
+			padding: 10px 12px;
+			border-bottom: 1px solid var(--border);
+		}
+
+		tbody tr:last-child {
+			border-bottom: 0;
+		}
+
+		td {
+			padding: 2px 0;
+			border: 0;
+		}
+
+		.cell-label {
+			display: inline;
+		}
+
+		.actions {
+			justify-content: start;
+			margin: 6px 0 0 -12px;
+		}
 	}
 </style>
