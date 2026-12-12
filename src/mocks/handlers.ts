@@ -55,7 +55,7 @@ export const handlers = [
 	}),
 
 	http.post('/auth/login', async ({ request, response }) => {
-		if (mock.failedLogins >= 5) {
+		if (mock.failedLogins >= 10) {
 			return response(429).json({
 				code: 'too_many_attempts',
 				message: 'Too many failed logins. Try again in 15 minutes.'
