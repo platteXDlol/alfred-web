@@ -15,7 +15,9 @@
 </svelte:head>
 
 {#if data.user}
-	<AppShell pathname={page.url.pathname}>{@render children()}</AppShell>
+	<AppShell pathname={page.url.pathname} username={data.user.username}>
+		{@render children()}
+	</AppShell>
 {:else}
 	<!-- Setup, login and "server not reachable": a centred card without navigation. -->
 	<main class="auth">
