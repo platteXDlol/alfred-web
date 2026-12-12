@@ -120,6 +120,7 @@
 				<Field
 					label="Name"
 					bind:value={name}
+					autofocus
 					error={errors.name}
 					help="A name you will recognise later."
 				/>

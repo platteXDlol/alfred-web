@@ -101,6 +101,7 @@ describe('providers page', () => {
 	it('explains the fields and shows server errors at the right field', async () => {
 		render(Page);
 		const dialog = await openAdd();
+		expect(dialog.getByLabelText('Name')).toHaveFocus();
 		expect(dialog.getByLabelText('Kind')).toHaveAccessibleDescription(/OpenAI format/);
 		expect(dialog.getByLabelText('API key (optional)')).toHaveAccessibleDescription(
 			/never shown again/
