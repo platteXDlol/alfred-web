@@ -74,18 +74,18 @@
 			autocomplete="new-password"
 		/>
 		{#if failure}<ErrorState title={failure.title} text={failure.text} />{/if}
-		<div role="status">
-			{#if changed}
-				<p class="success">
-					<CircleCheck size={16} aria-hidden="true" />Password changed. Other devices were logged
-					out.
-				</p>
-			{/if}
-		</div>
-		<div>
+		<div class="actions">
 			<button class="btn primary" type="submit" disabled={busy}>
 				{busy ? 'Changing password…' : 'Change password'}
 			</button>
+			<div role="status">
+				{#if changed}
+					<p class="success">
+						<CircleCheck size={16} aria-hidden="true" />Password changed. Other devices were logged
+						out.
+					</p>
+				{/if}
+			</div>
 		</div>
 	</form>
 </section>
@@ -103,6 +103,13 @@
 	form {
 		display: grid;
 		gap: 16px;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
 	}
 
 	.success {
