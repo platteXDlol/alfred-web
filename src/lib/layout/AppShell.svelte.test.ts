@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import AppShell from './AppShell.svelte';
 
 const children = createRawSnippet(() => ({ render: () => '<p>Page content</p>' }));
-const renderShell = (pathname = '/') => render(AppShell, { pathname, children });
+const renderShell = (pathname = '/') => render(AppShell, { pathname, username: 'bruce', children });
 
 describe('app shell', () => {
 	it('renders the page content in the main area', () => {
@@ -51,6 +51,11 @@ describe('app shell', () => {
 		const drawer = screen.getByRole('dialog', { name: 'Menu' });
 		await fireEvent.click(within(drawer).getByRole('link', { name: 'Home' }));
 		expect(drawer).not.toHaveAttribute('open');
+	});
+
+	it('has the account menu with the username', () => {
+		renderShell();
+		expect(screen.getByRole('button', { name: 'Account: bruce' })).toBeInTheDocument();
 	});
 
 	it('has the theme toggle', () => {

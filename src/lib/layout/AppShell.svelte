@@ -3,9 +3,11 @@
 	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import ThemeToggle from '../theme/ThemeToggle.svelte';
+	import AccountMenu from './AccountMenu.svelte';
 	import Nav from './Nav.svelte';
 
-	let { pathname, children }: { pathname: string; children: Snippet } = $props();
+	type Props = { pathname: string; username: string; children: Snippet };
+	let { pathname, username, children }: Props = $props();
 
 	let drawer: HTMLDialogElement;
 	const openMenu = () => drawer.showModal();
@@ -30,7 +32,7 @@
 				<Menu size={20} aria-hidden="true" />
 			</button>
 			<span class="brand">Alfred</span>
-			<div class="right"><ThemeToggle /></div>
+			<div class="right"><ThemeToggle /><AccountMenu {username} /></div>
 		</header>
 		<main>{@render children()}</main>
 	</div>
@@ -91,6 +93,9 @@
 	}
 
 	.right {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		margin-left: auto;
 	}
 
