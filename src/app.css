@@ -92,6 +92,11 @@ textarea {
 	white-space: nowrap;
 }
 
+a {
+	color: var(--accent);
+	text-underline-offset: 2px;
+}
+
 .muted {
 	color: var(--muted);
 }
