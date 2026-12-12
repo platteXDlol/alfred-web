@@ -1,0 +1,159 @@
+<script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
+	import Server from '@lucide/svelte/icons/server';
+	import { api } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.d.ts';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import ErrorState from '#lib/components/ErrorState.svelte';
+	import Loading from '#lib/components/Loading.svelte';
+
+	type Provider = components['schemas']['Provider'];
+
+	const KIND_LABEL: Record<Provider['kind'], string> = {
+		'openai-compatible': 'OpenAI-compatible',
+		'anthropic-compatible': 'Anthropic-compatible'
+	};
+
+	let providers = $state<Provider[]>();
+	let loadFailed = $state(false);
+
+	async function load() {
+		loadFailed = false;
+		providers = undefined;
+		try {
+			const { data } = await api.GET('/providers');
+			if (!data) throw new Error('listing providers failed');
+			providers = data;
+		} catch {
+			loadFailed = true;
+		}
+	}
+	load();
+</script>
+
+<svelte:head>
+	<title>Providers · Alfred</title>
+</svelte:head>
+
+<div class="head">
+	<div>
+		<h1>Providers</h1>
+		<p class="muted">Servers Alfred uses for language, speech recognition and voice.</p>
+	</div>
+	{#if providers?.length}
+		<button class="btn primary" type="button">
+			<Plus size={16} aria-hidden="true" />Add provider
+		</button>
+	{/if}
+</div>
+
+{#if loadFailed}
+	<ErrorState
+		title="Could not load providers"
+		text="Check that Alfred is running, then try again."
+		onretry={load}
+	/>
+{:else if !providers}
+	<Loading />
+{:else if providers.length === 0}
+	<EmptyState
+		icon={Server}
+		title="No providers yet"
+		text="Add the server that runs your language model, for example Ollama on your network."
+	>
+		<button class="btn primary" type="button">
+			<Plus size={16} aria-hidden="true" />Add provider
+		</button>
+	</EmptyState>
+{:else}
+	<!-- Scrolls inside its own box on small screens, never the page. -->
+	<div class="table-wrap">
+		<table>
+			<thead>
+				<tr>
+					<th>Name</th>
+					<th>Address</th>
+					<th>API key</th>
+					<th>Last test</th>
+					<th><span class="sr-only">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each providers as provider (provider.id)}
+					<tr>
+						<td>
+							<div class="name">{provider.name}</div>
+							<div class="sub">{KIND_LABEL[provider.kind]}</div>
+						</td>
+						<td class="mono">{provider.baseUrl}</td>
+						<td class="sub">{provider.hasApiKey ? 'Saved' : 'None'}</td>
+						<td class="sub">Not tested yet</td>
+						<td></td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/if}
+
+<style>
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		justify-content: space-between;
+		gap: 12px 16px;
+		margin-bottom: 16px;
+	}
+
+	.head p {
+		margin: 2px 0 0;
+	}
+
+	.table-wrap {
+		overflow-x: auto;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+	}
+
+	table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+
+	th {
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--border);
+		background: var(--rail);
+		color: var(--muted);
+		font-size: 12.5px;
+		font-weight: 500;
+		text-align: left;
+		white-space: nowrap;
+	}
+
+	td {
+		padding: 10px 12px;
+		border-bottom: 1px solid var(--border);
+		vertical-align: middle;
+	}
+
+	tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	.name {
+		font-weight: 500;
+	}
+
+	.sub {
+		color: var(--muted);
+		font-size: 12.5px;
+	}
+
+	.mono {
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		font-size: 12.5px;
+		overflow-wrap: anywhere;
+	}
+</style>
