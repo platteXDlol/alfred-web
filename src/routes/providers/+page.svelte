@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Server from '@lucide/svelte/icons/server';
 	import { api } from '#lib/api/client.ts';
@@ -8,6 +11,7 @@
 	import Loading from '#lib/components/Loading.svelte';
 
 	type Provider = components['schemas']['Provider'];
+	type TestResult = components['schemas']['ProviderTestResult'];
 
 	const KIND_LABEL: Record<Provider['kind'], string> = {
 		'openai-compatible': 'OpenAI-compatible',
@@ -29,7 +33,38 @@
 		}
 	}
 	load();
+
+	// Test results live only for this visit: the server does not store them.
+	let tests = $state<Record<string, TestResult | 'running'>>({});
+	let expanded = $state<Record<string, boolean>>({});
+
+	const failed = (message: string): TestResult => ({ ok: false, message, models: [], voices: [] });
+	const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+	async function runTest(id: string) {
+		tests[id] = 'running';
+		expanded[id] = false;
+		try {
+			const { data, error } = await api.POST('/providers/{id}/test', { params: { path: { id } } });
+			tests[id] = data ?? failed(error.message);
+		} catch {
+			tests[id] = failed('Test failed: server not reachable.');
+		}
+	}
 </script>
+
+{#snippet list(title: string, items: string[], none: string)}
+	<div>
+		<h2 class="sub">{title}</h2>
+		{#if items.length}
+			<ul class="mono">
+				{#each items as item (item)}<li>{item}</li>{/each}
+			</ul>
+		{:else}
+			<p class="sub">{none}</p>
+		{/if}
+	</div>
+{/snippet}
 
 <svelte:head>
 	<title>Providers · Alfred</title>
@@ -80,6 +115,8 @@
 			</thead>
 			<tbody>
 				{#each providers as provider (provider.id)}
+					{@const test = tests[provider.id]}
+					{@const result = typeof test === 'object' ? test : undefined}
 					<tr>
 						<td>
 							<div class="name">{provider.name}</div>
@@ -87,9 +124,63 @@
 						</td>
 						<td class="mono">{provider.baseUrl}</td>
 						<td class="sub">{provider.hasApiKey ? 'Saved' : 'None'}</td>
-						<td class="sub">Not tested yet</td>
-						<td></td>
+						<td>
+							<div class="status" aria-live="polite">
+								{#if test === 'running'}
+									<span class="sub">Testing…</span>
+								{:else if result?.ok}
+									<span class="ok">
+										<CircleCheck size={14} aria-hidden="true" />Connected · {count(
+											result.models.length,
+											'model'
+										)}, {count(result.voices.length, 'voice')}
+									</span>
+								{:else if result}
+									<span class="fail">
+										<CircleAlert size={14} aria-hidden="true" />{result.message}
+									</span>
+								{:else}
+									<span class="sub">Not tested yet</span>
+								{/if}
+							</div>
+						</td>
+						<td>
+							<div class="actions">
+								{#if result?.ok}
+									<button
+										class="btn ghost"
+										type="button"
+										aria-expanded={expanded[provider.id] ?? false}
+										aria-controls="{provider.id}-found"
+										aria-label="Models of {provider.name}"
+										onclick={() => (expanded[provider.id] = !expanded[provider.id])}
+									>
+										Models
+										<ChevronDown size={14} aria-hidden="true" />
+									</button>
+								{/if}
+								<button
+									class="btn ghost"
+									type="button"
+									aria-label="Test {provider.name}"
+									disabled={test === 'running'}
+									onclick={() => runTest(provider.id)}
+								>
+									Test
+								</button>
+							</div>
+						</td>
 					</tr>
+					{#if result?.ok}
+						<tr class="found" id="{provider.id}-found" hidden={!expanded[provider.id]}>
+							<td colspan="5">
+								<div class="lists">
+									{@render list('Models', result.models, 'No models found.')}
+									{@render list('Voices', result.voices, 'No voices found.')}
+								</div>
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -140,6 +231,59 @@
 
 	tbody tr:last-child td {
 		border-bottom: 0;
+	}
+
+	.status span {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 12.5px;
+	}
+
+	.ok {
+		color: var(--success);
+	}
+
+	.fail {
+		color: var(--danger);
+	}
+
+	.status :global(svg) {
+		flex: none;
+	}
+
+	.actions {
+		display: flex;
+		justify-content: end;
+		gap: 2px;
+	}
+
+	[aria-expanded='true'] :global(svg) {
+		transform: rotate(180deg);
+	}
+
+	.found td {
+		background: var(--rail);
+	}
+
+	.lists {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		gap: 16px;
+	}
+
+	.lists h2 {
+		margin: 0 0 4px;
+		font-weight: 500;
+	}
+
+	.lists ul {
+		margin: 0;
+		padding-left: 18px;
+	}
+
+	.lists p {
+		margin: 0;
 	}
 
 	.name {
