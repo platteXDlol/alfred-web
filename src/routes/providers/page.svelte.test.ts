@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { http, mock, resetMock } from '../../mocks/handlers';
@@ -189,6 +189,50 @@ describe('providers page', () => {
 		await fireEvent.click(dialog.getByRole('button', { name: 'Save provider' }));
 		expect(await ollama.findByText('Saved')).toBeInTheDocument();
 		expect(ollama.getByText('Not tested yet')).toBeInTheDocument();
+	});
+
+	it('removes a provider after a confirmation that names it', async () => {
+		render(Page);
+		const ollama = within(await row('Ollama (local)'));
+		await fireEvent.click(ollama.getByRole('button', { name: 'Edit Ollama (local)' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Edit provider' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Remove provider' }));
+		expect(dialog.getByText(/Remove Ollama \(local\)\?/)).toBeInTheDocument();
+		expect(dialog.getByRole('button', { name: 'Back' })).toHaveFocus();
+		expect(mock.providers.some((p) => p.id === 'prov_ollama')).toBe(true);
+
+		await fireEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(screen.queryByText('Ollama (local)', { selector: '.name' })).not.toBeInTheDocument();
+		expect(mock.providers.some((p) => p.id === 'prov_ollama')).toBe(false);
+	});
+
+	it('goes back to the form without removing', async () => {
+		render(Page);
+		const ollama = within(await row('Ollama (local)'));
+		await fireEvent.click(ollama.getByRole('button', { name: 'Edit Ollama (local)' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Edit provider' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Remove provider' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Back' }));
+		expect(dialog.getByLabelText('Name')).toHaveValue('Ollama (local)');
+		expect(mock.providers.some((p) => p.id === 'prov_ollama')).toBe(true);
+	});
+
+	it('explains why a provider that is still in use cannot be removed', async () => {
+		const message = 'Ollama (local) is still used for the fast model. Pick another model first.';
+		server.use(
+			http.delete('/providers/{id}', ({ response }) =>
+				response(409).json({ code: 'provider_in_use', message })
+			)
+		);
+		render(Page);
+		const ollama = within(await row('Ollama (local)'));
+		await fireEvent.click(ollama.getByRole('button', { name: 'Edit Ollama (local)' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Edit provider' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Remove provider' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+		expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+		expect(await row('Ollama (local)')).toBeInTheDocument();
 	});
 
 	it('shows loading first', () => {

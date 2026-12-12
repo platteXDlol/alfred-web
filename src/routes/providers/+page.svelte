@@ -47,6 +47,10 @@
 		delete tests[provider.id];
 	}
 
+	function removed(id: string) {
+		providers = providers?.filter((p) => p.id !== id);
+	}
+
 	// Test results live only for this visit: the server does not store them.
 	let tests = $state<Record<string, TestResult | 'running'>>({});
 	let expanded = $state<Record<string, boolean>>({});
@@ -67,7 +71,12 @@
 </script>
 
 {#if dialog}
-	<ProviderDialog provider={dialog.provider} onsaved={saved} onclose={() => (dialog = undefined)} />
+	<ProviderDialog
+		provider={dialog.provider}
+		onsaved={saved}
+		onremoved={removed}
+		onclose={() => (dialog = undefined)}
+	/>
 {/if}
 
 {#snippet list(title: string, items: string[], none: string)}

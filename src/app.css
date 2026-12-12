@@ -141,6 +141,11 @@ a {
 	color: var(--text);
 }
 
+.btn.danger {
+	border-color: var(--danger);
+	color: var(--danger);
+}
+
 /* Touch screens: tap targets of at least 44 px. */
 @media (pointer: coarse) {
 	.btn {
