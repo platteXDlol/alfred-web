@@ -63,7 +63,9 @@
 	}
 
 	const devicesText = $derived(
-		deviceCount === 1 ? '1 device will have no room' : `${deviceCount} devices will have no room`
+		deviceCount === 1
+			? '1 device will have no room. It keeps working.'
+			: `${deviceCount} devices will have no room. They keep working.`
 	);
 </script>
 
@@ -71,7 +73,7 @@
 	{#if deleting && start}
 		<p>
 			Delete {start.name}?
-			{#if deviceCount}{devicesText}. They keep working.{/if}
+			{#if deviceCount}{devicesText}{/if}
 		</p>
 	{:else}
 		<Field
@@ -85,12 +87,15 @@
 	{#if failure}<ErrorState title={failure.title} text={failure.text} />{/if}
 
 	{#snippet footer()}
-		<button class="btn" type="button" onclick={() => (open = false)}>Cancel</button>
 		{#if deleting}
+			<!-- Destructive: start on the safe choice. Inside a modal <dialog>, autofocus is the intended way. -->
+			<!-- svelte-ignore a11y_autofocus -->
+			<button class="btn" type="button" onclick={() => (open = false)} autofocus> Cancel </button>
 			<button class="btn danger" type="submit" disabled={busy}>
 				{busy ? 'Deleting…' : 'Delete'}
 			</button>
 		{:else}
+			<button class="btn" type="button" onclick={() => (open = false)}>Cancel</button>
 			<button class="btn primary" type="submit" disabled={busy}>
 				{busy ? 'Saving…' : 'Save room'}
 			</button>

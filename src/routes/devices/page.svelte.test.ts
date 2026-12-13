@@ -197,7 +197,8 @@ describe('rooms', () => {
 		const rooms = await roomsSection();
 		await fireEvent.click(rooms.getByRole('button', { name: 'Delete Kitchen' }));
 		const dialog = within(screen.getByRole('dialog', { name: 'Delete room' }));
-		expect(dialog.getByText(/1 device will have no room/)).toBeInTheDocument();
+		expect(dialog.getByText(/1 device will have no room\. It keeps working\./)).toBeInTheDocument();
+		expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
 		await fireEvent.click(dialog.getByRole('button', { name: 'Delete' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 		expect(rooms.queryByText('Kitchen', { selector: '.name' })).not.toBeInTheDocument();
