@@ -6,6 +6,7 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { timeAgo } from '#lib/time.ts';
+	import PairingBox from './PairingBox.svelte';
 
 	type Device = components['schemas']['Device'];
 	type Room = components['schemas']['Room'];
@@ -36,6 +37,20 @@
 		}
 	}
 	void load();
+
+	let pairing = $state(false);
+	let announcement = $state('');
+
+	function openPairing() {
+		announcement = '';
+		pairing = true;
+	}
+
+	function paired(list: Device[], device: Device) {
+		devices = list;
+		pairing = false;
+		announcement = `${device.name} paired.`;
+	}
 </script>
 
 <svelte:head>
@@ -47,7 +62,21 @@
 		<h1>Devices</h1>
 		<p class="muted">Speakers and apps paired with this server.</p>
 	</div>
+	<button class="btn" type="button" disabled={pairing} onclick={openPairing}>
+		Create pairing code
+	</button>
 </div>
+
+<!-- Not role="status": the shared Loading already uses it. -->
+<p class="announcement" aria-live="polite">{announcement}</p>
+
+{#if pairing}
+	<PairingBox
+		knownIds={devices?.map((d) => d.id) ?? []}
+		onpaired={paired}
+		onclose={() => (pairing = false)}
+	/>
+{/if}
 
 {#if loadFailed}
 	<ErrorState
@@ -88,15 +117,17 @@
 						<td class="sub">
 							<span class="status" class:online={device.online}>
 								<span class="dot" aria-hidden="true"></span>
-								{#if device.online}
-									Online
-								{:else if device.lastSeenAt}
-									Offline · seen <time datetime={device.lastSeenAt}>
-										{timeAgo(device.lastSeenAt)}
-									</time>
-								{:else}
-									Offline · never seen
-								{/if}
+								<span>
+									{#if device.online}
+										Online
+									{:else if device.lastSeenAt}
+										Offline · seen <time datetime={device.lastSeenAt}>
+											{timeAgo(device.lastSeenAt)}
+										</time>
+									{:else}
+										Offline · never seen
+									{/if}
+								</span>
 							</span>
 						</td>
 						<td></td>
@@ -108,6 +139,15 @@
 {/if}
 
 <style>
+	.announcement {
+		margin: 0 0 12px;
+		color: var(--success);
+	}
+
+	.announcement:empty {
+		display: none;
+	}
+
 	.status {
 		display: inline-flex;
 		align-items: center;
