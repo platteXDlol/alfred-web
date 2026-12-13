@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { replaceState } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import ErrorState from '#lib/components/ErrorState.svelte';
@@ -9,6 +11,41 @@
 	import SearchSection from './SearchSection.svelte';
 
 	type Settings = components['schemas']['Settings'];
+
+	const TABS = [
+		{ id: 'assistant', label: 'Assistant' },
+		{ id: 'models', label: 'Models' },
+		{ id: 'home-assistant', label: 'Home Assistant' },
+		{ id: 'web-search', label: 'Web search' }
+	] as const;
+	type TabId = (typeof TABS)[number]['id'];
+
+	// The open tab lives in the address (#models), so a reload or a shared link keeps it.
+	let tab = $state<TabId>(TABS.find((t) => `#${t.id}` === location.hash)?.id ?? 'assistant');
+	const tabButtons: HTMLButtonElement[] = [];
+
+	function select(id: TabId) {
+		tab = id;
+		// The rule only accepts a bare resolve() call, and typed resolve() takes no #hash.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void replaceState(`${resolve('/settings')}#${id}`, {});
+	}
+
+	// WAI-ARIA tabs: one tab stop, arrow keys (wrapping), Home and End move and select.
+	function keydown(event: KeyboardEvent, index: number) {
+		const n = TABS.length;
+		const keys: Record<string, number> = {
+			ArrowRight: (index + 1) % n,
+			ArrowLeft: (index - 1 + n) % n,
+			Home: 0,
+			End: n - 1
+		};
+		const next = keys[event.key];
+		if (next === undefined) return;
+		event.preventDefault();
+		select(TABS[next].id);
+		tabButtons[next].focus();
+	}
 
 	let settings = $state<Settings>();
 	let providers = $state<components['schemas']['Provider'][]>([]);
@@ -51,8 +88,78 @@
 {:else if !settings}
 	<Loading />
 {:else}
-	<AssistantSection {settings} onsaved={saved} />
-	<ModelsSection {settings} {providers} onsaved={saved} />
-	<HomeAssistantSection {settings} onsaved={saved} />
-	<SearchSection {settings} onsaved={saved} />
+	<div class="tabs" role="tablist" aria-label="Settings sections">
+		{#each TABS as t, i (t.id)}
+			<button
+				type="button"
+				role="tab"
+				id="tab-{t.id}"
+				aria-selected={tab === t.id}
+				aria-controls="panel-{t.id}"
+				tabindex={tab === t.id ? 0 : -1}
+				bind:this={tabButtons[i]}
+				onclick={() => select(t.id)}
+				onkeydown={(e) => keydown(e, i)}
+			>
+				{t.label}
+			</button>
+		{/each}
+	</div>
+	<!-- Hidden, not removed: unsaved changes survive switching tabs. -->
+	{#each TABS as t (t.id)}
+		<div role="tabpanel" id="panel-{t.id}" aria-labelledby="tab-{t.id}" hidden={tab !== t.id}>
+			{#if t.id === 'assistant'}
+				<AssistantSection {settings} onsaved={saved} />
+			{:else if t.id === 'models'}
+				<ModelsSection {settings} {providers} onsaved={saved} />
+			{:else if t.id === 'home-assistant'}
+				<HomeAssistantSection {settings} onsaved={saved} />
+			{:else}
+				<SearchSection {settings} onsaved={saved} />
+			{/if}
+		</div>
+	{/each}
 {/if}
+
+<style>
+	.tabs {
+		display: flex;
+		gap: 4px;
+		margin-bottom: 16px;
+		overflow-x: auto; /* narrow screens scroll the tabs, not the page */
+		border-bottom: 1px solid var(--border);
+	}
+
+	[role='tab'] {
+		flex: none;
+		min-height: 36px;
+		margin-bottom: -1px;
+		padding: 0 12px;
+		border: none;
+		border-bottom: 2px solid transparent;
+		background: none;
+		color: var(--muted);
+		font-weight: 500;
+		cursor: pointer;
+	}
+
+	[role='tab']:hover {
+		color: var(--text);
+	}
+
+	/* Inside the tab: the scrolling tab list would clip a ring drawn outside. */
+	[role='tab']:focus-visible {
+		outline-offset: -2px;
+	}
+
+	[role='tab'][aria-selected='true'] {
+		border-bottom-color: var(--accent);
+		color: var(--text);
+	}
+
+	@media (pointer: coarse) {
+		[role='tab'] {
+			min-height: 44px;
+		}
+	}
+</style>

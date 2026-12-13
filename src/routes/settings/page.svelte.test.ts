@@ -1,12 +1,79 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { http, mock } from '../../mocks/handlers';
 import { server } from '../../mocks/node';
 import Page from './+page.svelte';
 
-const section = async (name: string) => within(await screen.findByRole('region', { name }));
+vi.mock('$app/navigation', () => ({
+	replaceState: (url: string) => history.replaceState(null, '', url)
+}));
+
+// Hidden tab panels are not in the accessibility tree, so open the tab first.
+const section = async (name: string) => {
+	await fireEvent.click(await screen.findByRole('tab', { name }));
+	return within(screen.getByRole('tabpanel', { name }));
+};
 const type = (el: HTMLElement, value: string) => fireEvent.input(el, { target: { value } });
+
+describe('tabs', () => {
+	afterEach(() => history.replaceState(null, '', '/'));
+
+	it('shows one section at a time', async () => {
+		render(Page);
+		const tabs = await screen.findAllByRole('tab');
+		expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+			'Assistant',
+			'Models',
+			'Home Assistant',
+			'Web search'
+		]);
+		expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+		expect(screen.getByRole('tabpanel', { name: 'Assistant' })).toBeInTheDocument();
+		expect(screen.queryByRole('tabpanel', { name: 'Models' })).not.toBeInTheDocument();
+		await fireEvent.click(tabs[1]);
+		expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+		expect(screen.getByRole('tabpanel', { name: 'Models' })).toBeInTheDocument();
+		expect(screen.queryByRole('tabpanel', { name: 'Assistant' })).not.toBeInTheDocument();
+	});
+
+	it('moves between tabs with the arrow keys, Home and End', async () => {
+		render(Page);
+		const tabs = await screen.findAllByRole('tab');
+		expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+		tabs[0].focus();
+		await fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+		expect(tabs[1]).toHaveFocus();
+		expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+		await fireEvent.keyDown(tabs[1], { key: 'End' });
+		expect(tabs[3]).toHaveFocus();
+		await fireEvent.keyDown(tabs[3], { key: 'ArrowRight' });
+		expect(tabs[0]).toHaveFocus();
+		await fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
+		expect(tabs[3]).toHaveFocus();
+		await fireEvent.keyDown(tabs[3], { key: 'Home' });
+		expect(tabs[0]).toHaveFocus();
+	});
+
+	it('keeps unsaved changes when switching tabs', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		await type(s.getByLabelText('Name'), 'Jarvis');
+		await section('Models');
+		expect((await section('Assistant')).getByLabelText('Name')).toHaveValue('Jarvis');
+	});
+
+	it('remembers the open tab in the address', async () => {
+		history.replaceState(null, '', '#web-search');
+		render(Page);
+		expect(await screen.findByRole('tab', { name: 'Web search' })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await section('Home Assistant');
+		expect(location.hash).toBe('#home-assistant');
+	});
+});
 
 describe('settings page', () => {
 	it('shows an error with retry when the settings cannot be loaded', async () => {
@@ -15,11 +82,12 @@ describe('settings page', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent('Could not load settings');
 		server.resetHandlers();
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-		expect(await screen.findByRole('region', { name: 'Assistant' })).toBeInTheDocument();
+		expect(await screen.findByRole('tabpanel', { name: 'Assistant' })).toBeInTheDocument();
 	});
 });
 
-const group = async (name: string) => within(await screen.findByRole('group', { name }));
+const group = async (name: string) =>
+	within((await section('Models')).getByRole('group', { name }));
 const choose = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 
 describe('models', () => {
@@ -27,7 +95,9 @@ describe('models', () => {
 		render(Page);
 		const fast = await group('Fast model');
 		expect(fast.getByLabelText('Provider')).toHaveValue('prov_ollama');
-		expect(fast.getByLabelText('Provider')).toHaveAccessibleDescription(/short commands/);
+		expect(screen.getByRole('group', { name: 'Fast model' })).toHaveAccessibleDescription(
+			/short commands/
+		);
 		await waitFor(() => expect(fast.getByLabelText('Model')).toHaveValue('llama3.2:3b'));
 		expect(fast.getByRole('option', { name: 'qwen2.5:14b' })).toBeInTheDocument();
 		const tts = await group('Text to speech');

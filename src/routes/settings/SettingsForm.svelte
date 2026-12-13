@@ -7,9 +7,9 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 
 	type Settings = components['schemas']['Settings'];
-	// One section of the settings page: its own form and Save button, sending only its fields.
+	// One tab of the settings page: its own form and Save button, sending only its fields.
 	type Props = {
-		title: string;
+		title: string; // names the Save button; the tab shows the heading
 		intro: string;
 		dirty: boolean;
 		// Client-side checks before sending; returns field errors keyed like the server's.
@@ -22,7 +22,6 @@
 	};
 	let { title, intro, dirty, validate, body, onsaved, children, extra }: Props = $props();
 
-	const id = $props.id();
 	let errors = $state<Record<string, string>>({});
 	let failure = $state<{ title: string; text?: string }>();
 	let busy = $state(false);
@@ -50,38 +49,30 @@
 	}
 </script>
 
-<section aria-labelledby="{id}-title">
-	<h2 id="{id}-title">{title}</h2>
+<form novalidate onsubmit={submit}>
 	<p class="muted">{intro}</p>
-	<form novalidate onsubmit={submit}>
-		{@render children(errors)}
-		{#if failure}<ErrorState title={failure.title} text={failure.text} />{/if}
-		<div class="actions">
-			<button class="btn primary" type="submit" aria-label="Save {title}" disabled={busy || !dirty}>
-				{busy ? 'Saving…' : 'Save'}
-			</button>
-			<span role="status" class="saved">
-				{#if saved && !dirty}<CircleCheck size={16} aria-hidden="true" />Saved{/if}
-			</span>
-			{@render extra?.()}
-		</div>
-	</form>
-</section>
+	{@render children(errors)}
+	{#if failure}<ErrorState title={failure.title} text={failure.text} />{/if}
+	<div class="actions">
+		<button class="btn primary" type="submit" aria-label="Save {title}" disabled={busy || !dirty}>
+			{busy ? 'Saving…' : 'Save'}
+		</button>
+		<span role="status" class="saved">
+			{#if saved && !dirty}<CircleCheck size={16} aria-hidden="true" />Saved{/if}
+		</span>
+		{@render extra?.()}
+	</div>
+</form>
 
 <style>
-	section {
-		max-width: 560px;
-		padding: 16px 0 24px;
-		border-top: 1px solid var(--border);
-	}
-
-	section > p {
-		margin: 2px 0 16px;
-	}
-
 	form {
 		display: grid;
 		gap: 16px;
+		max-width: var(--form-width, 560px);
+	}
+
+	form > p {
+		margin: 0;
 	}
 
 	.actions {

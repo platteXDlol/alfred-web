@@ -15,6 +15,7 @@
 		onsaved: (settings: Settings) => void;
 	};
 	let { settings, providers, onsaved }: Props = $props();
+	const id = $props.id();
 
 	const ROLES: { role: Role; label: string; help: string }[] = [
 		{ role: 'speechToText', label: 'Speech to text', help: 'Turns what you say into text.' },
@@ -97,6 +98,7 @@
 </script>
 
 <SettingsForm
+	--form-width="960px"
 	title="Models"
 	intro="Which provider and model Alfred uses for each job. Add providers on the Providers page."
 	{dirty}
@@ -105,85 +107,153 @@
 	{onsaved}
 >
 	{#snippet children(errors: Record<string, string>)}
-		{#each ROLES as { role, label, help } (role)}
-			{@const choice = choices[role]}
-			{@const result = found[choice.providerId]}
-			<fieldset>
-				<legend>{label}</legend>
-				<Field
-					label="Provider"
-					bind:value={() => choice.providerId, (id) => pickProvider(role, id)}
-					options={providerOptions}
-					{help}
-				/>
-				{#if !choice.providerId}
-					<!-- Not set: nothing more to choose. -->
-				{:else if !result || result === 'running'}
-					<p class="muted" role="status">Looking for models…</p>
-					{#if errors[`models.${role}`]}<p class="error">{errors[`models.${role}`]}</p>{/if}
-				{:else}
-					{#if result.models.length}
-						<Field
-							label="Model"
-							bind:value={choices[role].model}
-							options={optionsFor(result.models, choice.model, 'Choose a model')}
-							error={errors[`models.${role}`]}
-						/>
-					{:else}
-						<Field
-							label="Model"
-							bind:value={choices[role].model}
-							error={errors[`models.${role}`]}
-							help={result.ok
-								? 'The provider listed no models. Type the model name.'
-								: `Could not list the models: ${result.message.replace(/\.?$/, '.')} Type the model name.`}
-							spellcheck="false"
-						/>
-					{/if}
-					{#if role === 'textToSpeech'}
-						{#if result.voices.length}
+		<div class="grid">
+			<!-- Column titles for wide screens; each field keeps its own label for screen readers. -->
+			<div class="head" aria-hidden="true">
+				<span>Job</span><span>Provider</span><span>Model</span><span>Voice</span>
+			</div>
+			{#each ROLES as { role, label, help } (role)}
+				{@const choice = choices[role]}
+				{@const result = found[choice.providerId]}
+				{@const error = errors[`models.${role}`]}
+				<div
+					class="row"
+					role="group"
+					aria-labelledby="{id}-{role}"
+					aria-describedby="{id}-{role}-help"
+				>
+					<div class="job">
+						<span class="name" id="{id}-{role}">{label}</span>
+						<span class="help" id="{id}-{role}-help">{help}</span>
+					</div>
+					<Field
+						label="Provider"
+						bind:value={() => choice.providerId, (value) => pickProvider(role, value)}
+						options={providerOptions}
+					/>
+					<div class="cell">
+						{#if !choice.providerId}
+							<!-- Not set: nothing more to choose. -->
+						{:else if !result || result === 'running'}
+							<p class="muted" role="status">Looking for models…</p>
+							{#if error}<p class="error">{error}</p>{/if}
+						{:else if result.models.length}
 							<Field
-								label="Voice"
-								bind:value={choices[role].voice}
-								options={optionsFor(result.voices, choice.voice, 'Provider default')}
+								label="Model"
+								bind:value={choices[role].model}
+								options={optionsFor(result.models, choice.model, 'Choose a model')}
+								{error}
 							/>
 						{:else}
 							<Field
-								label="Voice"
-								bind:value={choices[role].voice}
-								help="Optional. Leave empty for the provider's default voice."
+								label="Model"
+								bind:value={choices[role].model}
+								{error}
+								help={result.ok
+									? 'The provider listed no models. Type the model name.'
+									: `Could not list the models: ${result.message.replace(/\.?$/, '.')} Type the model name.`}
 								spellcheck="false"
 							/>
 						{/if}
-					{/if}
-				{/if}
-			</fieldset>
-		{/each}
+					</div>
+					<div class="cell">
+						{#if role === 'textToSpeech' && typeof result === 'object'}
+							{#if result.voices.length}
+								<Field
+									label="Voice"
+									bind:value={choices[role].voice}
+									options={optionsFor(result.voices, choice.voice, 'Provider default')}
+								/>
+							{:else}
+								<Field
+									label="Voice"
+									bind:value={choices[role].voice}
+									help="Optional. Empty uses the provider's default voice."
+									spellcheck="false"
+								/>
+							{/if}
+						{/if}
+					</div>
+				</div>
+			{/each}
+		</div>
 	{/snippet}
 </SettingsForm>
 
 <style>
-	fieldset {
+	.grid {
 		display: grid;
-		gap: 12px;
-		min-width: 0; /* fieldsets default to min-content: long model names would overflow at 320 px */
-		margin: 0;
-		padding: 0;
-		border: none;
+		gap: 16px;
 	}
 
-	legend {
-		margin-bottom: 8px;
-		padding: 0;
+	.head {
+		display: none;
+	}
+
+	.row {
+		display: grid;
+		gap: 8px;
+	}
+
+	.job {
+		display: grid;
+		gap: 2px;
+	}
+
+	.name {
 		font-weight: 600;
 	}
 
+	.help,
 	p {
 		margin: 0;
 		font-size: 12.5px;
 	}
 
+	.help {
+		color: var(--muted);
+	}
+
 	.error {
 		color: var(--danger);
+	}
+
+	.cell:empty {
+		display: none;
+	}
+
+	/* Wide screens: one row per job, column titles replace the per-field labels. */
+	@media (min-width: 768px) {
+		.head,
+		.row {
+			grid-template-columns: minmax(130px, 0.9fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+			gap: 12px;
+		}
+
+		.head {
+			display: grid;
+			padding-bottom: 6px;
+			border-bottom: 1px solid var(--border);
+			color: var(--muted);
+			font-size: 12.5px;
+			font-weight: 500;
+		}
+
+		.row {
+			align-items: start;
+		}
+
+		.cell:empty {
+			display: block;
+		}
+
+		.row :global(.field > label) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 </style>
