@@ -209,7 +209,8 @@ export const handlers = [
 		});
 		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
 		const provider: Provider = {
-			id: `prov_${crypto.randomUUID().slice(0, 8)}`,
+			// Not crypto.randomUUID: it is missing on http:// LAN addresses (no secure context).
+			id: `prov_${Math.random().toString(36).slice(2, 10)}`,
 			name: name.trim(),
 			kind,
 			baseUrl: baseUrl.replace(/\/+$/, ''),

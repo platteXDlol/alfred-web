@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
 import { mock, resetMock } from './handlers';
 
@@ -25,6 +25,19 @@ describe('provider mocks', () => {
 		});
 		expect(data).not.toHaveProperty('apiKey');
 		expect(mock.providers.at(-1)?.id).toBe(data?.id);
+	});
+
+	// pnpm dev over the LAN (http://192.168.x.x) is not a secure context: no crypto.randomUUID.
+	it('creates providers with unique ids without crypto.randomUUID', async () => {
+		vi.stubGlobal('crypto', { ...crypto, randomUUID: undefined });
+		try {
+			const first = await api.POST('/providers', { body: input });
+			const second = await api.POST('/providers', { body: input });
+			expect(first.response.status).toBe(201);
+			expect(second.data?.id).not.toBe(first.data?.id);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('treats an empty key as no key', async () => {
