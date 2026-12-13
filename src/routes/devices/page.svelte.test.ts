@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { http, mock, resetMock } from '../../mocks/handlers';
@@ -87,6 +87,65 @@ describe('pairing code', () => {
 		server.resetHandlers();
 		await fireEvent.click(box.getByRole('button', { name: 'Retry' }));
 		expect(await box.findByText(/Expires in/)).toBeInTheDocument();
+	});
+});
+
+async function openEdit(name: string) {
+	await fireEvent.click(within(await row(name)).getByRole('button', { name: `Edit ${name}` }));
+	return within(screen.getByRole('dialog', { name: 'Edit device' }));
+}
+
+describe('edit device', () => {
+	it('renames a device and moves it to another room', async () => {
+		render(Page);
+		const dialog = await openEdit('Kitchen satellite');
+		expect(dialog.getByLabelText('Name')).toHaveValue('Kitchen satellite');
+		expect(dialog.getByLabelText('Room')).toHaveValue('room_kitchen');
+		await fireEvent.input(dialog.getByLabelText('Name'), { target: { value: 'Lounge speaker' } });
+		await fireEvent.change(dialog.getByLabelText('Room'), { target: { value: 'room_living' } });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save device' }));
+		const moved = within(await row('Lounge speaker'));
+		expect(moved.getByText('Living room')).toBeInTheDocument();
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(mock.devices.find((d) => d.id === 'dev_kitchen')).toMatchObject({
+			name: 'Lounge speaker',
+			roomId: 'room_living'
+		});
+	});
+
+	it('takes a device out of its room', async () => {
+		render(Page);
+		const dialog = await openEdit('Desk PC');
+		await fireEvent.change(dialog.getByLabelText('Room'), { target: { value: '' } });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save device' }));
+		await waitFor(() => expect(mock.devices[0].roomId).toBeNull());
+		expect(within(await row('Desk PC')).getByText('No room')).toBeInTheDocument();
+	});
+
+	it('shows server errors at the field', async () => {
+		render(Page);
+		const dialog = await openEdit('Desk PC');
+		await fireEvent.input(dialog.getByLabelText('Name'), { target: { value: ' ' } });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save device' }));
+		await waitFor(() =>
+			expect(dialog.getByLabelText('Name')).toHaveAccessibleDescription(/1 to 80 characters/)
+		);
+	});
+
+	it('revokes a device after a confirmation', async () => {
+		render(Page);
+		const dialog = await openEdit("Bruce's phone");
+		await fireEvent.click(dialog.getByRole('button', { name: 'Revoke device' }));
+		expect(dialog.getByText(/Revoke Bruce's phone\?/)).toBeInTheDocument();
+		expect(dialog.getByRole('button', { name: 'Back' })).toHaveFocus();
+		await fireEvent.click(dialog.getByRole('button', { name: 'Back' }));
+		expect(dialog.getByLabelText('Name')).toHaveValue("Bruce's phone");
+
+		await fireEvent.click(dialog.getByRole('button', { name: 'Revoke device' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Revoke' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(screen.queryByText("Bruce's phone", { selector: '.name' })).not.toBeInTheDocument();
+		expect(mock.devices.some((d) => d.id === 'dev_phone')).toBe(false);
 	});
 });
 

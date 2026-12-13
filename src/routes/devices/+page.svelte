@@ -6,6 +6,7 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { timeAgo } from '#lib/time.ts';
+	import DeviceDialog from './DeviceDialog.svelte';
 	import PairingBox from './PairingBox.svelte';
 
 	type Device = components['schemas']['Device'];
@@ -40,6 +41,16 @@
 
 	let pairing = $state(false);
 	let announcement = $state('');
+
+	let editing = $state<Device>();
+
+	function saved(device: Device) {
+		devices = devices?.map((d) => (d.id === device.id ? device : d));
+	}
+
+	function revoked(id: string) {
+		devices = devices?.filter((d) => d.id !== id);
+	}
 
 	function openPairing() {
 		announcement = '';
@@ -130,12 +141,33 @@
 								</span>
 							</span>
 						</td>
-						<td></td>
+						<td>
+							<div class="actions">
+								<button
+									class="btn ghost"
+									type="button"
+									aria-label="Edit {device.name}"
+									onclick={() => (editing = device)}
+								>
+									Edit
+								</button>
+							</div>
+						</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
 	</div>
+{/if}
+
+{#if editing}
+	<DeviceDialog
+		device={editing}
+		{rooms}
+		onsaved={saved}
+		onrevoked={revoked}
+		onclose={() => (editing = undefined)}
+	/>
 {/if}
 
 <style>
