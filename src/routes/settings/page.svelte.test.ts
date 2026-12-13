@@ -87,6 +87,71 @@ describe('models', () => {
 	});
 });
 
+describe('home assistant', () => {
+	const save = () => screen.getByRole('button', { name: 'Save Home Assistant' });
+
+	it('shows the address and that a token is saved, never the token', async () => {
+		render(Page);
+		const s = await section('Home Assistant');
+		expect(s.getByLabelText('Address')).toHaveValue('http://homeassistant.local:8123');
+		expect(s.getByLabelText('Address')).toHaveAccessibleDescription(/8123/);
+		expect(s.getByLabelText('New access token')).toHaveValue('');
+		expect(s.getByLabelText('New access token')).toHaveAccessibleDescription(/Saved/);
+	});
+
+	it('tests the saved connection', async () => {
+		render(Page);
+		const s = await section('Home Assistant');
+		await fireEvent.click(s.getByRole('button', { name: 'Test Home Assistant' }));
+		expect(await s.findByText(/Connected to Home Assistant/)).toBeInTheDocument();
+	});
+
+	it('asks to save before testing changed values', async () => {
+		render(Page);
+		const s = await section('Home Assistant');
+		const test = () => s.getByRole('button', { name: 'Test Home Assistant' });
+		await fireEvent.click(test());
+		await s.findByText(/Connected to Home Assistant/);
+		await type(s.getByLabelText('Address'), 'http://ha.invalid:8123');
+		expect(test()).toBeDisabled();
+		expect(s.getByText('Save first to test the new values.')).toBeInTheDocument();
+		await fireEvent.click(save());
+		await waitFor(() => expect(test()).toBeEnabled());
+		expect(s.queryByText(/Connected to Home Assistant/)).not.toBeInTheDocument();
+		await fireEvent.click(test());
+		expect(await s.findByText(/Cannot reach ha.invalid/)).toBeInTheDocument();
+	});
+
+	it('replaces the token and clears the field', async () => {
+		mock.settings.homeAssistant.hasToken = false;
+		render(Page);
+		const s = await section('Home Assistant');
+		await type(s.getByLabelText('Access token'), 'secret-token');
+		await fireEvent.click(save());
+		expect(await s.findByLabelText('New access token')).toHaveValue('');
+		expect(mock.settings.homeAssistant.hasToken).toBe(true);
+	});
+
+	it('removes the token and the address', async () => {
+		render(Page);
+		const s = await section('Home Assistant');
+		await type(s.getByLabelText('Address'), '');
+		await fireEvent.click(s.getByLabelText('Remove the stored access token'));
+		await fireEvent.click(save());
+		await waitFor(() =>
+			expect(mock.settings.homeAssistant).toEqual({ url: null, hasToken: false })
+		);
+	});
+
+	it('says so when the test request itself fails', async () => {
+		server.use(http.post('/settings/home-assistant/test', () => HttpResponse.error()));
+		render(Page);
+		const s = await section('Home Assistant');
+		await fireEvent.click(s.getByRole('button', { name: 'Test Home Assistant' }));
+		expect(await s.findByText('Test failed: server not reachable.')).toBeInTheDocument();
+	});
+});
+
 describe('assistant', () => {
 	it('shows the saved name and form of address with help texts', async () => {
 		render(Page);

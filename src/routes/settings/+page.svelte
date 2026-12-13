@@ -4,6 +4,7 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import AssistantSection from './AssistantSection.svelte';
+	import HomeAssistantSection from './HomeAssistantSection.svelte';
 	import ModelsSection from './ModelsSection.svelte';
 
 	type Settings = components['schemas']['Settings'];
@@ -51,4 +52,5 @@
 {:else}
 	<AssistantSection {settings} onsaved={saved} />
 	<ModelsSection {settings} {providers} onsaved={saved} />
+	<HomeAssistantSection {settings} onsaved={saved} />
 {/if}
