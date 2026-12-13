@@ -48,8 +48,10 @@ before the first paint, so dark mode never flashes white.
 - **≥ 768 px:** narrow icon rail on the left (icon above a short label), header on top.
 - **< 768 px:** top bar with a menu button; the menu opens the same navigation as a drawer
   (native `<dialog>`: focus stays inside, Escape and a click outside close it).
-- Works from **320 px** wide without sideways scrolling. Tables that do not fit scroll inside
-  their own box, never the page.
+- Works from **320 px** wide without sideways scrolling.
+- **Lists below 768 px:** each table row becomes a stacked block (name, details, then its
+  buttons), so actions stay visible without swiping. Values whose column header is hidden get a
+  short inline label, e.g. "API key: Saved". Decided in ticket W5.
 - Tap targets are at least **44 × 44 px** on touch screens.
 
 ## Shared states
