@@ -5,6 +5,7 @@ type Provider = components['schemas']['Provider'];
 type Room = components['schemas']['Room'];
 type Device = components['schemas']['Device'];
 type PairingCode = components['schemas']['PairingCode'];
+type Settings = components['schemas']['Settings'];
 
 // Typed against the contract: wrong paths, params or response bodies fail the type check.
 export const http = createOpenApiHttp<paths>({ baseUrl: '/api/v1' });
@@ -19,6 +20,7 @@ export type MockState = {
 	devices: Device[];
 	// alfred-server keeps one pairing code at a time; a new one replaces it.
 	pairingCode: PairingCode | null;
+	settings: Settings;
 };
 
 export const MOCK_OWNER = { username: 'bruce', password: 'correct horse battery' };
@@ -88,6 +90,24 @@ const SEED_DEVICES: Device[] = [
 	}
 ];
 
+// The contract example of GET /settings.
+const SEED_SETTINGS: Settings = {
+	assistantName: 'Alfred',
+	formOfAddress: 'Master',
+	models: {
+		speechToText: { providerId: 'prov_speaches', model: 'Systran/faster-whisper-small.en' },
+		textToSpeech: {
+			providerId: 'prov_speaches',
+			model: 'speaches-ai/Kokoro-82M-v1.0-ONNX',
+			voice: 'bm_george'
+		},
+		fastModel: { providerId: 'prov_ollama', model: 'llama3.2:3b' },
+		fullModel: { providerId: 'prov_anthropic', model: 'claude-sonnet-4-5' }
+	},
+	homeAssistant: { url: 'http://homeassistant.local:8123', hasToken: true },
+	search: { kind: 'searxng', url: 'http://searxng:8080', hasApiKey: false }
+};
+
 // Default: setup done and logged in. Pass parts to change, e.g. resetMock({ loggedIn: false }).
 export function resetMock(state: Partial<MockState> = {}) {
 	const providers = SEED_PROVIDERS.map((p) => ({ ...p }));
@@ -102,7 +122,8 @@ export function resetMock(state: Partial<MockState> = {}) {
 			providers,
 			rooms,
 			devices,
-			pairingCode: null
+			pairingCode: null,
+			settings: structuredClone(SEED_SETTINGS)
 		},
 		state
 	);
@@ -174,12 +195,37 @@ function testResult(p: Provider) {
 		};
 	}
 	if (host.includes('speaches')) {
-		const models = ['Systran/faster-whisper-small', 'speaches-ai/Kokoro-82M-v1.0-ONNX'];
+		const models = ['Systran/faster-whisper-small.en', 'speaches-ai/Kokoro-82M-v1.0-ONNX'];
 		const voices = ['af_heart', 'af_bella', 'bm_george'];
 		return { ok: true, message: 'Connected: 2 models, 3 voices.', models, voices };
 	}
 	const models = ['llama3.2:3b', 'qwen2.5:14b', 'nomic-embed-text'];
 	return { ok: true, message: 'Connected: 3 models, 0 voices.', models, voices: [] };
+}
+
+// Fake connection tests of the saved settings; same .invalid rule as the providers.
+const unreachable = (url: string) => {
+	const host = new URL(url).hostname;
+	return host.endsWith('.invalid') ? `Cannot reach ${host}: no such host.` : undefined;
+};
+const result = (ok: boolean, message: string) => ({ ok, message });
+
+function testHomeAssistant({ url, hasToken }: Settings['homeAssistant']) {
+	if (!url) return result(false, 'Enter the Home Assistant address first.');
+	const down = unreachable(url);
+	if (down) return result(false, down);
+	if (!hasToken) return result(false, 'Home Assistant rejected the token (HTTP 401).');
+	return result(true, 'Connected to Home Assistant 2026.12.1. 42 entities exposed.');
+}
+
+function testSearch({ kind, url, hasApiKey }: Settings['search']) {
+	if (!kind) return result(false, 'Web search is off.');
+	if (kind === 'searxng') {
+		if (!url) return result(false, 'Enter the SearXNG address first.');
+		const down = unreachable(url);
+		if (down) return result(false, down);
+	} else if (!hasApiKey) return result(false, 'Enter the API key first.');
+	return result(true, 'Search works: 10 results for "weather".');
 }
 
 export const handlers = [
@@ -409,5 +455,67 @@ export const handlers = [
 		if (index < 0) return response(404).json(notFound);
 		mock.devices.splice(index, 1);
 		return response(204).empty();
-	})
+	}),
+
+	// alfred-server has no /settings yet: rules follow the contract, error field keys are dotted.
+	http.get('/settings', ({ response }) =>
+		mock.loggedIn ? response(200).json(mock.settings) : response(401).json(notLoggedIn)
+	),
+
+	http.patch('/settings', async ({ request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const {
+			assistantName,
+			formOfAddress,
+			models = {},
+			homeAssistant,
+			search
+		} = await request.json();
+		const name = assistantName?.trim();
+		const checkUrl = (url?: string | null) => (url ? checkBaseUrl(url) : undefined);
+		const fields = withoutUndefined({
+			assistantName:
+				name !== undefined && (name.length < 1 || [...name].length > 40)
+					? 'Must be 1 to 40 characters.'
+					: undefined,
+			formOfAddress:
+				formOfAddress && [...formOfAddress.trim()].length > 40
+					? 'Must be at most 40 characters.'
+					: undefined,
+			'homeAssistant.url': checkUrl(homeAssistant?.url),
+			'search.url': checkUrl(search?.url),
+			...Object.fromEntries(
+				Object.entries(models).map(([role, ref]) => [
+					`models.${role}`,
+					ref && !mock.providers.some((p) => p.id === ref.providerId)
+						? 'No such provider.'
+						: undefined
+				])
+			)
+		});
+		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
+		const s = mock.settings;
+		if (name !== undefined) s.assistantName = name;
+		if (formOfAddress !== undefined) s.formOfAddress = formOfAddress.trim();
+		Object.assign(s.models, models);
+		// Secrets: absent keeps them; null or "" removes them.
+		if (homeAssistant?.url !== undefined) s.homeAssistant.url = homeAssistant.url;
+		if (homeAssistant && 'token' in homeAssistant) s.homeAssistant.hasToken = !!homeAssistant.token;
+		if (search?.kind !== undefined) s.search.kind = search.kind;
+		if (search?.url !== undefined) s.search.url = search.url;
+		if (search && 'apiKey' in search) s.search.hasApiKey = !!search.apiKey;
+		return response(200).json(s);
+	}),
+
+	http.post('/settings/home-assistant/test', ({ response }) =>
+		mock.loggedIn
+			? response(200).json(testHomeAssistant(mock.settings.homeAssistant))
+			: response(401).json(notLoggedIn)
+	),
+
+	http.post('/settings/search/test', ({ response }) =>
+		mock.loggedIn
+			? response(200).json(testSearch(mock.settings.search))
+			: response(401).json(notLoggedIn)
+	)
 ];
