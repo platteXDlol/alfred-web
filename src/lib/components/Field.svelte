@@ -48,6 +48,12 @@
 </div>
 
 <style>
+	/* Grid items default to min-content: a long option would push the field past a 320 px screen. */
+	.field,
+	.field > * {
+		min-width: 0;
+	}
+
 	.field {
 		display: grid;
 		gap: 4px;

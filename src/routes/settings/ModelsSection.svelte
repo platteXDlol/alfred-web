@@ -1,0 +1,259 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { api } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.d.ts';
+	import Field from '#lib/components/Field.svelte';
+	import SettingsForm from './SettingsForm.svelte';
+
+	type Settings = components['schemas']['Settings'];
+	type ModelRef = components['schemas']['ModelRef'];
+	type TestResult = components['schemas']['ProviderTestResult'];
+	type Role = keyof Settings['models'];
+	type Props = {
+		settings: Settings;
+		providers: components['schemas']['Provider'][];
+		onsaved: (settings: Settings) => void;
+	};
+	let { settings, providers, onsaved }: Props = $props();
+	const id = $props.id();
+
+	const ROLES: { role: Role; label: string; help: string }[] = [
+		{ role: 'speechToText', label: 'Speech to text', help: 'Turns what you say into text.' },
+		{ role: 'textToSpeech', label: 'Text to speech', help: 'The voice Alfred answers with.' },
+		{
+			role: 'fastModel',
+			label: 'Fast model',
+			help: 'A small, quick language model for short commands like “lights off”.'
+		},
+		{
+			role: 'fullModel',
+			label: 'Full model',
+			help: 'A larger language model for questions and conversation.'
+		}
+	];
+
+	// Empty strings mean "not set"; the form works with plain strings, the API with ModelRef | null.
+	type Choice = { providerId: string; model: string; voice: string };
+	const toChoice = (ref?: ModelRef | null): Choice => ({
+		providerId: ref?.providerId ?? '',
+		model: ref?.model ?? '',
+		voice: ref?.voice ?? ''
+	});
+	const toRef = ({ providerId, model, voice }: Choice): ModelRef | null =>
+		providerId ? { providerId, model: model.trim(), ...(voice && { voice }) } : null;
+	const same = (a: ModelRef | null, b?: ModelRef | null) =>
+		a?.providerId === b?.providerId && a?.model === b?.model && a?.voice === b?.voice;
+
+	// Created once after loading; later saves keep these values, so copying once is intended.
+	let choices = $state(
+		untrack(
+			() =>
+				Object.fromEntries(
+					ROLES.map(({ role }) => [role, toChoice(settings.models[role])])
+				) as Record<Role, Choice>
+		)
+	);
+	const dirty = $derived(
+		ROLES.some(({ role }) => !same(toRef(choices[role]), settings.models[role]))
+	);
+
+	// The contract has no model list: a provider test discovers models and voices, once per visit.
+	let found = $state<Record<string, TestResult | 'running'>>({});
+	async function discover(id: string) {
+		if (!id || found[id]) return;
+		found[id] = 'running';
+		try {
+			const { data, error } = await api.POST('/providers/{id}/test', { params: { path: { id } } });
+			found[id] = data ?? { ok: false, message: error.message, models: [], voices: [] };
+		} catch {
+			found[id] = { ok: false, message: 'Server not reachable.', models: [], voices: [] };
+		}
+	}
+	untrack(() => Object.values(choices).forEach((c) => void discover(c.providerId)));
+
+	function pickProvider(role: Role, providerId: string) {
+		choices[role] = { providerId, model: '', voice: '' };
+		void discover(providerId);
+	}
+
+	const providerOptions = $derived([
+		{ value: '', label: 'Not set' },
+		...providers.map((p) => ({ value: p.id, label: p.name }))
+	]);
+	// Keeps a saved value selectable even if the provider no longer lists it.
+	const optionsFor = (items: string[], current: string, empty: string) => [
+		{ value: '', label: empty },
+		...[...new Set([...items, current].filter(Boolean))].map((v) => ({ value: v, label: v }))
+	];
+
+	const validate = () =>
+		Object.fromEntries(
+			ROLES.filter(({ role }) => choices[role].providerId && !choices[role].model.trim()).map(
+				({ role }) => [`models.${role}`, 'Choose a model.']
+			)
+		);
+	const body = () => ({
+		models: Object.fromEntries(ROLES.map(({ role }) => [role, toRef(choices[role])]))
+	});
+</script>
+
+<SettingsForm
+	--form-width="960px"
+	title="Models"
+	intro="Which provider and model Alfred uses for each job. Add providers on the Providers page."
+	{dirty}
+	{validate}
+	{body}
+	{onsaved}
+>
+	{#snippet children(errors: Record<string, string>)}
+		<div class="grid">
+			<!-- Column titles for wide screens; each field keeps its own label for screen readers. -->
+			<div class="head" aria-hidden="true">
+				<span>Job</span><span>Provider</span><span>Model</span><span>Voice</span>
+			</div>
+			{#each ROLES as { role, label, help } (role)}
+				{@const choice = choices[role]}
+				{@const result = found[choice.providerId]}
+				{@const error = errors[`models.${role}`]}
+				<div
+					class="row"
+					role="group"
+					aria-labelledby="{id}-{role}"
+					aria-describedby="{id}-{role}-help"
+				>
+					<div class="job">
+						<span class="name" id="{id}-{role}">{label}</span>
+						<span class="help" id="{id}-{role}-help">{help}</span>
+					</div>
+					<Field
+						label="Provider"
+						bind:value={() => choice.providerId, (value) => pickProvider(role, value)}
+						options={providerOptions}
+					/>
+					<div class="cell">
+						{#if !choice.providerId}
+							<!-- Not set: nothing more to choose. -->
+						{:else if !result || result === 'running'}
+							<p class="muted" role="status">Looking for models…</p>
+							{#if error}<p class="error">{error}</p>{/if}
+						{:else if result.models.length}
+							<Field
+								label="Model"
+								bind:value={choices[role].model}
+								options={optionsFor(result.models, choice.model, 'Choose a model')}
+								{error}
+							/>
+						{:else}
+							<Field
+								label="Model"
+								bind:value={choices[role].model}
+								{error}
+								help={result.ok
+									? 'The provider listed no models. Type the model name.'
+									: `Could not list the models: ${result.message.replace(/\.?$/, '.')} Type the model name.`}
+								spellcheck="false"
+							/>
+						{/if}
+					</div>
+					<div class="cell">
+						{#if role === 'textToSpeech' && typeof result === 'object'}
+							{#if result.voices.length}
+								<Field
+									label="Voice"
+									bind:value={choices[role].voice}
+									options={optionsFor(result.voices, choice.voice, 'Provider default')}
+								/>
+							{:else}
+								<Field
+									label="Voice"
+									bind:value={choices[role].voice}
+									help="Optional. Empty uses the provider's default voice."
+									spellcheck="false"
+								/>
+							{/if}
+						{/if}
+					</div>
+				</div>
+			{/each}
+		</div>
+	{/snippet}
+</SettingsForm>
+
+<style>
+	.grid {
+		display: grid;
+		gap: 16px;
+	}
+
+	.head {
+		display: none;
+	}
+
+	.row {
+		display: grid;
+		gap: 8px;
+	}
+
+	.job {
+		display: grid;
+		gap: 2px;
+	}
+
+	.name {
+		font-weight: 600;
+	}
+
+	.help,
+	p {
+		margin: 0;
+		font-size: 12.5px;
+	}
+
+	.help {
+		color: var(--muted);
+	}
+
+	.error {
+		color: var(--danger);
+	}
+
+	.cell:empty {
+		display: none;
+	}
+
+	/* Wide screens: one row per job, column titles replace the per-field labels. */
+	@media (min-width: 768px) {
+		.head,
+		.row {
+			grid-template-columns: minmax(130px, 0.9fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+			gap: 12px;
+		}
+
+		.head {
+			display: grid;
+			padding-bottom: 6px;
+			border-bottom: 1px solid var(--border);
+			color: var(--muted);
+			font-size: 12.5px;
+			font-weight: 500;
+		}
+
+		.row {
+			align-items: start;
+		}
+
+		.cell:empty {
+			display: block;
+		}
+
+		.row :global(.field > label) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+</style>
