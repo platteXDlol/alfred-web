@@ -18,3 +18,18 @@ else if (saved) resetMock(JSON.parse(saved) as MockState);
 else resetMock(presets.setup);
 
 worker.events.on('request:end', () => localStorage.setItem(KEY, JSON.stringify(mock)));
+
+// Simulates a device entering the code, so pairing can be watched in pnpm dev.
+const PAIR_AFTER_MS = 5000;
+worker.events.on('response:mocked', async ({ request, response }) => {
+	if (request.method !== 'POST' || !request.url.endsWith('/devices/pairing-codes')) return;
+	if (response.status !== 201) return;
+	const { code } = (await response.clone().json()) as { code: string };
+	setTimeout(() => {
+		void fetch('/api/v1/devices/pair', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ code, name: 'Bedroom satellite', type: 'satellite' })
+		});
+	}, PAIR_AFTER_MS);
+});
