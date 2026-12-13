@@ -74,5 +74,6 @@ reference text (words spoken in the clip), play, rename and delete (with confirm
 Custom voices appear in the text-to-speech voice choice next to the provider's voices.
 Q: also record with the microphone in the browser (needs HTTPS or localhost) or upload only;
 show custom voices for every TTS model or only for models marked as voice cloning.
+
 - Given a too short or too long clip, then the upload shows the server's field error and the list is unchanged.
-Deps: W7, protocol P6.
+  Deps: W7, protocol P6.
