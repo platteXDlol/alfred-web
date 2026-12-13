@@ -65,3 +65,14 @@ Talk to Alfred in the browser: hold a button (or Space), mic → server, play th
 show the state (circle/wave) and streamed text. Uses the browser transport from protocol P3.
 Q: circle vs. wave visual for the first version.
 Deps: W4, protocol P3.
+
+## Custom voices (added 2026-12-13)
+
+**W11 Custom voices** – `feat/custom-voices`
+A "Custom voices" list in Settings → Models: upload a 5–30 s recording with a name, edit the
+reference text (words spoken in the clip), play, rename and delete (with confirmation).
+Custom voices appear in the text-to-speech voice choice next to the provider's voices.
+Q: also record with the microphone in the browser (needs HTTPS or localhost) or upload only;
+show custom voices for every TTS model or only for models marked as voice cloning.
+- Given a too short or too long clip, then the upload shows the server's field error and the list is unchanged.
+Deps: W7, protocol P6.
