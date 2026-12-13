@@ -2,6 +2,9 @@ import { createOpenApiHttp } from 'openapi-msw';
 import type { components, paths } from '../lib/api/schema';
 
 type Provider = components['schemas']['Provider'];
+type Room = components['schemas']['Room'];
+type Device = components['schemas']['Device'];
+type PairingCode = components['schemas']['PairingCode'];
 
 // Typed against the contract: wrong paths, params or response bodies fail the type check.
 export const http = createOpenApiHttp<paths>({ baseUrl: '/api/v1' });
@@ -12,6 +15,10 @@ export type MockState = {
 	loggedIn: boolean;
 	failedLogins: number;
 	providers: Provider[];
+	rooms: Room[];
+	devices: Device[];
+	// alfred-server keeps one pairing code at a time; a new one replaces it.
+	pairingCode: PairingCode | null;
 };
 
 export const MOCK_OWNER = { username: 'bruce', password: 'correct horse battery' };
@@ -47,14 +54,56 @@ const SEED_PROVIDERS: Provider[] = [
 	}
 ];
 
-export const mock: MockState = { owner: null, loggedIn: false, failedLogins: 0, providers: [] };
+export const mock = {} as MockState; // filled by resetMock() below
+
+// The contract examples.
+const SEED_ROOMS: Room[] = [
+	{ id: 'room_living', name: 'Living room' },
+	{ id: 'room_kitchen', name: 'Kitchen' }
+];
+const SEED_DEVICES: Device[] = [
+	{
+		id: 'dev_desktop',
+		name: 'Desk PC',
+		type: 'desktop',
+		roomId: 'room_living',
+		online: true,
+		lastSeenAt: '2026-12-08T19:42:10Z'
+	},
+	{
+		id: 'dev_kitchen',
+		name: 'Kitchen satellite',
+		type: 'satellite',
+		roomId: 'room_kitchen',
+		online: false,
+		lastSeenAt: '2026-12-07T22:15:03Z'
+	},
+	{
+		id: 'dev_phone',
+		name: "Bruce's phone",
+		type: 'phone',
+		roomId: null,
+		online: false,
+		lastSeenAt: null
+	}
+];
 
 // Default: setup done and logged in. Pass parts to change, e.g. resetMock({ loggedIn: false }).
 export function resetMock(state: Partial<MockState> = {}) {
 	const providers = SEED_PROVIDERS.map((p) => ({ ...p }));
+	const rooms = SEED_ROOMS.map((r) => ({ ...r }));
+	const devices = SEED_DEVICES.map((d) => ({ ...d }));
 	Object.assign(
 		mock,
-		{ owner: { ...MOCK_OWNER }, loggedIn: true, failedLogins: 0, providers },
+		{
+			owner: { ...MOCK_OWNER },
+			loggedIn: true,
+			failedLogins: 0,
+			providers,
+			rooms,
+			devices,
+			pairingCode: null
+		},
 		state
 	);
 }
@@ -69,6 +118,10 @@ const fieldErrors = (fields: Record<string, string>) => ({
 });
 const notLoggedIn = { code: 'unauthorized', message: 'Not logged in.' };
 const notFound = { code: 'not_found', message: 'No such resource.' };
+// Not crypto.randomUUID: it is missing on http:// LAN addresses (no secure context).
+const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+const PAIRING_CODE_MINUTES = 10;
+const DEVICE_TYPES = ['browser', 'desktop', 'phone', 'hologram', 'satellite'];
 
 // Same rules and messages as alfred-server (internal/provider/store.go, CheckBaseURL).
 function checkBaseUrl(raw: string) {
@@ -209,8 +262,7 @@ export const handlers = [
 		});
 		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
 		const provider: Provider = {
-			// Not crypto.randomUUID: it is missing on http:// LAN addresses (no secure context).
-			id: `prov_${Math.random().toString(36).slice(2, 10)}`,
+			id: newId('prov'),
 			name: name.trim(),
 			kind,
 			baseUrl: baseUrl.replace(/\/+$/, ''),
@@ -250,5 +302,112 @@ export const handlers = [
 		const provider = mock.providers.find((p) => p.id === params.id);
 		if (!provider) return response(404).json(notFound);
 		return response(200).json(testResult(provider));
+	}),
+
+	// Rooms and devices mirror alfred-server (internal/httpapi/devices.go, internal/device).
+	http.get('/rooms', ({ response }) =>
+		mock.loggedIn ? response(200).json(mock.rooms) : response(401).json(notLoggedIn)
+	),
+
+	http.post('/rooms', async ({ request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const name = (await request.json()).name.trim();
+		const error = checkName(name);
+		if (error) return response(400).json(fieldErrors({ name: error }));
+		const room = { id: newId('room'), name };
+		mock.rooms.push(room);
+		return response(201).json(room);
+	}),
+
+	http.patch('/rooms/{id}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const name = (await request.json()).name.trim();
+		const error = checkName(name);
+		if (error) return response(400).json(fieldErrors({ name: error }));
+		const room = mock.rooms.find((r) => r.id === params.id);
+		if (!room) return response(404).json(notFound);
+		room.name = name;
+		return response(200).json(room);
+	}),
+
+	http.delete('/rooms/{id}', ({ params, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const index = mock.rooms.findIndex((r) => r.id === params.id);
+		if (index < 0) return response(404).json(notFound);
+		mock.rooms.splice(index, 1);
+		for (const d of mock.devices) if (d.roomId === params.id) d.roomId = null;
+		return response(204).empty();
+	}),
+
+	http.get('/devices', ({ response }) =>
+		mock.loggedIn ? response(200).json(mock.devices) : response(401).json(notLoggedIn)
+	),
+
+	http.post('/devices/pairing-codes', ({ response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		mock.pairingCode = {
+			code: String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0'),
+			expiresAt: new Date(Date.now() + PAIRING_CODE_MINUTES * 60_000).toISOString()
+		};
+		return response(201).json(mock.pairingCode);
+	}),
+
+	// Public: the device has no session, the code is its proof.
+	http.post('/devices/pair', async ({ request, response }) => {
+		const { code, name, type } = await request.json();
+		const fields = withoutUndefined({
+			name: checkName(name.trim()),
+			type: DEVICE_TYPES.includes(type)
+				? undefined
+				: 'Must be browser, desktop, phone, hologram or satellite.'
+		});
+		// Checked before the code, so a typo does not use it up.
+		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
+		const current = mock.pairingCode;
+		const valid = current && Date.parse(current.expiresAt) > Date.now() ? current : null;
+		// shortcut: no 10-misses limit like the server; the dashboard never calls /devices/pair.
+		if (!valid || valid.code !== code) {
+			mock.pairingCode = valid;
+			return response(401).json({
+				code: 'invalid_pairing_code',
+				message: 'The pairing code is unknown, used or expired. Create a new one in the dashboard.'
+			});
+		}
+		mock.pairingCode = null;
+		const device: Device = {
+			id: newId('dev'),
+			name: name.trim(),
+			type,
+			roomId: null,
+			online: false,
+			lastSeenAt: null
+		};
+		mock.devices.push(device);
+		return response(201).json({ device, token: newId('devtoken') });
+	}),
+
+	http.patch('/devices/{id}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const body = await request.json();
+		const name = body.name?.trim();
+		const error = name === undefined ? undefined : checkName(name);
+		if (error) return response(400).json(fieldErrors({ name: error }));
+		const device = mock.devices.find((d) => d.id === params.id);
+		if (body.roomId && !mock.rooms.some((r) => r.id === body.roomId)) {
+			return response(400).json(fieldErrors({ roomId: 'No such room.' }));
+		}
+		if (!device) return response(404).json(notFound);
+		if (name !== undefined) device.name = name;
+		// Absent keeps the room; null removes it.
+		if (body.roomId !== undefined) device.roomId = body.roomId;
+		return response(200).json(device);
+	}),
+
+	http.delete('/devices/{id}', ({ params, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const index = mock.devices.findIndex((d) => d.id === params.id);
+		if (index < 0) return response(404).json(notFound);
+		mock.devices.splice(index, 1);
+		return response(204).empty();
 	})
 ];
