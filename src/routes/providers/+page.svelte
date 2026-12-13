@@ -96,7 +96,7 @@
 	<title>Providers · Alfred</title>
 </svelte:head>
 
-<div class="head">
+<div class="page-head">
 	<div>
 		<h1>Providers</h1>
 		<p class="muted">Servers Alfred uses for language, speech recognition and voice.</p>
@@ -127,7 +127,6 @@
 		</button>
 	</EmptyState>
 {:else}
-	<!-- Below 768 px every row becomes a stacked block (see docs/DESIGN.md). -->
 	<div class="table-wrap">
 		<table>
 			<thead>
@@ -225,51 +224,6 @@
 {/if}
 
 <style>
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 16px;
-		margin-bottom: 16px;
-	}
-
-	.head p {
-		margin: 2px 0 0;
-	}
-
-	.table-wrap {
-		overflow-x: auto;
-		border: 1px solid var(--border);
-		border-radius: 8px;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-
-	th {
-		padding: 8px 12px;
-		border-bottom: 1px solid var(--border);
-		background: var(--rail);
-		color: var(--muted);
-		font-size: 12.5px;
-		font-weight: 500;
-		text-align: left;
-		white-space: nowrap;
-	}
-
-	td {
-		padding: 10px 12px;
-		border-bottom: 1px solid var(--border);
-		vertical-align: middle;
-	}
-
-	tbody tr:last-child td {
-		border-bottom: 0;
-	}
-
 	.status span {
 		display: inline-flex;
 		align-items: center;
@@ -287,12 +241,6 @@
 
 	.status :global(svg) {
 		flex: none;
-	}
-
-	.actions {
-		display: flex;
-		justify-content: end;
-		gap: 2px;
 	}
 
 	[aria-expanded='true'] :global(svg) {
@@ -321,62 +269,5 @@
 
 	.lists p {
 		margin: 0;
-	}
-
-	.name {
-		font-weight: 500;
-	}
-
-	.sub {
-		color: var(--muted);
-		font-size: 12.5px;
-	}
-
-	.mono {
-		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 12.5px;
-		overflow-wrap: anywhere;
-	}
-
-	.cell-label {
-		display: none;
-	}
-
-	/* Phones: stacked rows, so every button stays visible without sideways scrolling. */
-	@media (max-width: 767px) {
-		table,
-		tbody,
-		tr,
-		td {
-			display: block;
-		}
-
-		tr[hidden],
-		thead {
-			display: none;
-		}
-
-		tbody tr {
-			padding: 10px 12px;
-			border-bottom: 1px solid var(--border);
-		}
-
-		tbody tr:last-child {
-			border-bottom: 0;
-		}
-
-		td {
-			padding: 2px 0;
-			border: 0;
-		}
-
-		.cell-label {
-			display: inline;
-		}
-
-		.actions {
-			justify-content: start;
-			margin: 6px 0 0 -12px;
-		}
 	}
 </style>

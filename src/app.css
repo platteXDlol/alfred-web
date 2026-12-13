@@ -154,6 +154,113 @@ a {
 	}
 }
 
+/* Page title row: heading and intro on the left, main action on the right. */
+.page-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
+	gap: 12px 16px;
+	margin-bottom: 16px;
+}
+
+.page-head p {
+	margin: 2px 0 0;
+}
+
+/* Lists (docs/DESIGN.md): a table with thin dividers in a .table-wrap box. */
+.table-wrap {
+	overflow-x: auto;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+}
+
+.table-wrap table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.table-wrap th {
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--border);
+	background: var(--rail);
+	color: var(--muted);
+	font-size: 12.5px;
+	font-weight: 500;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.table-wrap td {
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--border);
+	vertical-align: middle;
+}
+
+.table-wrap tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.table-wrap .name {
+	font-weight: 500;
+}
+
+.table-wrap .sub {
+	color: var(--muted);
+	font-size: 12.5px;
+}
+
+.mono {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 12.5px;
+	overflow-wrap: anywhere;
+}
+
+.table-wrap .actions {
+	display: flex;
+	justify-content: end;
+	gap: 2px;
+}
+
+/* Inline label for a value whose column header is hidden on phones, e.g. "API key: Saved". */
+.table-wrap .cell-label {
+	display: none;
+}
+
+/* Phones: stacked rows, so every button stays visible without sideways scrolling. */
+@media (max-width: 767px) {
+	.table-wrap :is(table, tbody, tr, td) {
+		display: block;
+	}
+
+	.table-wrap :is(tr[hidden], thead) {
+		display: none;
+	}
+
+	.table-wrap tbody tr {
+		padding: 10px 12px;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.table-wrap tbody tr:last-child {
+		border-bottom: 0;
+	}
+
+	.table-wrap td {
+		padding: 2px 0;
+		border: 0;
+	}
+
+	.table-wrap .cell-label {
+		display: inline;
+	}
+
+	.table-wrap .actions {
+		justify-content: start;
+		margin: 6px 0 0 -12px;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
