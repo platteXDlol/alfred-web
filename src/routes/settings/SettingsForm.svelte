@@ -12,13 +12,15 @@
 		title: string;
 		intro: string;
 		dirty: boolean;
+		// Client-side checks before sending; returns field errors keyed like the server's.
+		validate?: () => Record<string, string>;
 		body: () => components['schemas']['SettingsPatch'];
 		onsaved: (settings: Settings) => void;
 		children: Snippet<[errors: Record<string, string>]>;
 		// Shown next to the Save button, e.g. a connection test.
 		extra?: Snippet;
 	};
-	let { title, intro, dirty, body, onsaved, children, extra }: Props = $props();
+	let { title, intro, dirty, validate, body, onsaved, children, extra }: Props = $props();
 
 	const id = $props.id();
 	let errors = $state<Record<string, string>>({});
@@ -28,9 +30,10 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		errors = {};
 		failure = undefined;
 		saved = false;
+		errors = validate?.() ?? {};
+		if (Object.keys(errors).length) return;
 		busy = true;
 		try {
 			const { data, error } = await api.PATCH('/settings', { body: body() });

@@ -4,19 +4,22 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import AssistantSection from './AssistantSection.svelte';
+	import ModelsSection from './ModelsSection.svelte';
 
 	type Settings = components['schemas']['Settings'];
 
 	let settings = $state<Settings>();
+	let providers = $state<components['schemas']['Provider'][]>([]);
 	let loadFailed = $state(false);
 
 	async function load() {
 		loadFailed = false;
 		settings = undefined;
 		try {
-			const { data } = await api.GET('/settings');
-			if (!data) throw new Error('loading settings failed');
-			settings = data;
+			const [s, p] = await Promise.all([api.GET('/settings'), api.GET('/providers')]);
+			if (!s.data || !p.data) throw new Error('loading settings failed');
+			providers = p.data;
+			settings = s.data;
 		} catch {
 			loadFailed = true;
 		}
@@ -47,4 +50,5 @@
 	<Loading />
 {:else}
 	<AssistantSection {settings} onsaved={saved} />
+	<ModelsSection {settings} {providers} onsaved={saved} />
 {/if}
