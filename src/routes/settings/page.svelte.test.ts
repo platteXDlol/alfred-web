@@ -75,7 +75,9 @@ describe('models', () => {
 		const stt = await group('Speech to text');
 		await choose(stt.getByLabelText('Provider'), 'prov_gpu');
 		const model = await stt.findByRole('textbox', { name: 'Model' });
-		expect(model).toHaveAccessibleDescription(/Cannot reach the provider.*Type the model name/);
+		expect(model).toHaveAccessibleDescription(
+			/Cannot reach the provider.*no such host\. Type the model name/
+		);
 		await type(model, 'whisper-large');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save Models' }));
 		await waitFor(() =>

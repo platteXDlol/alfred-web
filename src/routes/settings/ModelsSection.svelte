@@ -136,7 +136,7 @@
 							error={errors[`models.${role}`]}
 							help={result.ok
 								? 'The provider listed no models. Type the model name.'
-								: `Could not list the models: ${result.message} Type the model name.`}
+								: `Could not list the models: ${result.message.replace(/\.?$/, '.')} Type the model name.`}
 							spellcheck="false"
 						/>
 					{/if}
@@ -166,6 +166,7 @@
 	fieldset {
 		display: grid;
 		gap: 12px;
+		min-width: 0; /* fieldsets default to min-content: long model names would overflow at 320 px */
 		margin: 0;
 		padding: 0;
 		border: none;
