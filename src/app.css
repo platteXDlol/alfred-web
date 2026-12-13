@@ -130,6 +130,11 @@ a {
 	filter: brightness(1.08);
 }
 
+.btn:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
 .btn.ghost {
 	border-color: transparent;
 	background: transparent;
