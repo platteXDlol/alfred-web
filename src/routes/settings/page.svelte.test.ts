@@ -152,6 +152,52 @@ describe('home assistant', () => {
 	});
 });
 
+describe('web search', () => {
+	const save = () => screen.getByRole('button', { name: 'Save Web search' });
+
+	it('shows SearXNG with its address and no key field', async () => {
+		render(Page);
+		const s = await section('Web search');
+		expect(s.getByLabelText('Search service')).toHaveValue('searxng');
+		expect(s.getByLabelText('Search service')).toHaveAccessibleDescription(/looks things up/);
+		expect(s.getByLabelText('SearXNG address')).toHaveValue('http://searxng:8080');
+		expect(s.queryByLabelText(/API key/)).not.toBeInTheDocument();
+	});
+
+	it('switches to Brave with a key and keeps the old address stored', async () => {
+		render(Page);
+		const s = await section('Web search');
+		await choose(s.getByLabelText('Search service'), 'brave');
+		expect(s.queryByLabelText('SearXNG address')).not.toBeInTheDocument();
+		await type(s.getByLabelText('API key'), 'brave-key');
+		await fireEvent.click(save());
+		await waitFor(() =>
+			expect(mock.settings.search).toEqual({
+				kind: 'brave',
+				url: 'http://searxng:8080',
+				hasApiKey: true
+			})
+		);
+		expect(s.getByLabelText('New API key')).toHaveValue('');
+	});
+
+	it('turns web search off', async () => {
+		render(Page);
+		const s = await section('Web search');
+		await choose(s.getByLabelText('Search service'), '');
+		expect(s.queryByLabelText('SearXNG address')).not.toBeInTheDocument();
+		await fireEvent.click(save());
+		await waitFor(() => expect(mock.settings.search.kind).toBeNull());
+	});
+
+	it('tests the saved search service', async () => {
+		render(Page);
+		const s = await section('Web search');
+		await fireEvent.click(s.getByRole('button', { name: 'Test Web search' }));
+		expect(await s.findByText(/Search works/)).toBeInTheDocument();
+	});
+});
+
 describe('assistant', () => {
 	it('shows the saved name and form of address with help texts', async () => {
 		render(Page);

@@ -6,6 +6,7 @@
 	import AssistantSection from './AssistantSection.svelte';
 	import HomeAssistantSection from './HomeAssistantSection.svelte';
 	import ModelsSection from './ModelsSection.svelte';
+	import SearchSection from './SearchSection.svelte';
 
 	type Settings = components['schemas']['Settings'];
 
@@ -53,4 +54,5 @@
 	<AssistantSection {settings} onsaved={saved} />
 	<ModelsSection {settings} {providers} onsaved={saved} />
 	<HomeAssistantSection {settings} onsaved={saved} />
+	<SearchSection {settings} onsaved={saved} />
 {/if}
