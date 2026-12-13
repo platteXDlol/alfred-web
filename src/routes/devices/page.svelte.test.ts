@@ -149,6 +149,81 @@ describe('edit device', () => {
 	});
 });
 
+async function roomsSection() {
+	await row('Desk PC');
+	return within(screen.getByRole('region', { name: 'Rooms' }));
+}
+const roomRow = (name: string) =>
+	within(
+		within(screen.getByRole('region', { name: 'Rooms' }))
+			.getByText(name, { selector: '.name' })
+			.closest('tr')!
+	);
+
+describe('rooms', () => {
+	it('lists rooms with their number of devices', async () => {
+		mock.devices[1].roomId = 'room_living';
+		render(Page);
+		await roomsSection();
+		expect(roomRow('Living room').getByText('2 devices')).toBeInTheDocument();
+		expect(roomRow('Kitchen').getByText('No devices')).toBeInTheDocument();
+	});
+
+	it('adds a room', async () => {
+		render(Page);
+		const rooms = await roomsSection();
+		await fireEvent.click(rooms.getByRole('button', { name: 'Add room' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Add room' }));
+		await fireEvent.input(dialog.getByLabelText('Name'), { target: { value: 'Bedroom' } });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save room' }));
+		expect(await rooms.findByText('Bedroom', { selector: '.name' })).toBeInTheDocument();
+		expect(mock.rooms.some((r) => r.name === 'Bedroom')).toBe(true);
+	});
+
+	it('renames a room everywhere on the page', async () => {
+		render(Page);
+		const rooms = await roomsSection();
+		await fireEvent.click(rooms.getByRole('button', { name: 'Rename Living room' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Rename room' }));
+		expect(dialog.getByLabelText('Name')).toHaveValue('Living room');
+		await fireEvent.input(dialog.getByLabelText('Name'), { target: { value: 'Lounge' } });
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save room' }));
+		expect(await rooms.findByText('Lounge', { selector: '.name' })).toBeInTheDocument();
+		expect(within(await row('Desk PC')).getByText('Lounge')).toBeInTheDocument();
+	});
+
+	it('says what happens to the devices, then deletes the room', async () => {
+		render(Page);
+		const rooms = await roomsSection();
+		await fireEvent.click(rooms.getByRole('button', { name: 'Delete Kitchen' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Delete room' }));
+		expect(dialog.getByText(/1 device will have no room/)).toBeInTheDocument();
+		await fireEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(rooms.queryByText('Kitchen', { selector: '.name' })).not.toBeInTheDocument();
+		expect(within(await row('Kitchen satellite')).getByText('No room')).toBeInTheDocument();
+		expect(mock.rooms.some((r) => r.id === 'room_kitchen')).toBe(false);
+	});
+
+	it('shows server errors at the field', async () => {
+		render(Page);
+		const rooms = await roomsSection();
+		await fireEvent.click(rooms.getByRole('button', { name: 'Add room' }));
+		const dialog = within(screen.getByRole('dialog', { name: 'Add room' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save room' }));
+		await waitFor(() =>
+			expect(dialog.getByLabelText('Name')).toHaveAccessibleDescription(/1 to 80 characters/)
+		);
+	});
+
+	it('shows the rooms even without devices', async () => {
+		resetMock({ devices: [] });
+		render(Page);
+		await screen.findByRole('heading', { name: 'No devices yet' });
+		expect(screen.getByRole('region', { name: 'Rooms' })).toBeInTheDocument();
+	});
+});
+
 describe('devices page', () => {
 	it('lists each device with type, room and status', async () => {
 		render(Page);
@@ -174,7 +249,7 @@ describe('devices page', () => {
 		render(Page);
 		expect(await screen.findByRole('heading', { name: 'No devices yet' })).toBeInTheDocument();
 		expect(screen.getByText(/Create a pairing code and enter it/)).toBeInTheDocument();
-		expect(screen.queryByRole('table')).not.toBeInTheDocument();
+		expect(screen.queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument();
 	});
 
 	it('shows an error with retry when loading fails', async () => {

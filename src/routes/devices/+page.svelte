@@ -8,6 +8,7 @@
 	import { timeAgo } from '#lib/time.ts';
 	import DeviceDialog from './DeviceDialog.svelte';
 	import PairingBox from './PairingBox.svelte';
+	import RoomDialog from './RoomDialog.svelte';
 
 	type Device = components['schemas']['Device'];
 	type Room = components['schemas']['Room'];
@@ -50,6 +51,23 @@
 
 	function revoked(id: string) {
 		devices = devices?.filter((d) => d.id !== id);
+	}
+
+	// undefined: closed; {}: add; { room }: rename; { room, deleting }: delete.
+	let roomDialog = $state<{ room?: Room; deleting?: boolean }>();
+	const roomsId = $props.id();
+	const devicesIn = (roomId: string) => devices?.filter((d) => d.roomId === roomId).length ?? 0;
+	const countText = (n: number) => (n === 0 ? 'No devices' : n === 1 ? '1 device' : `${n} devices`);
+
+	function roomSaved(room: Room) {
+		const exists = rooms.some((r) => r.id === room.id);
+		rooms = exists ? rooms.map((r) => (r.id === room.id ? room : r)) : [...rooms, room];
+	}
+
+	// Mirrors the server: devices of a deleted room have no room.
+	function roomDeleted(id: string) {
+		rooms = rooms.filter((r) => r.id !== id);
+		devices = devices?.map((d) => (d.roomId === id ? { ...d, roomId: null } : d));
 	}
 
 	function openPairing() {
@@ -160,6 +178,72 @@
 	</div>
 {/if}
 
+{#if devices}
+	<section class="rooms" aria-labelledby={roomsId}>
+		<div class="page-head">
+			<div>
+				<h2 id={roomsId}>Rooms</h2>
+				<p class="muted">Alfred uses the room of a device for commands like “light on”.</p>
+			</div>
+			<button class="btn" type="button" onclick={() => (roomDialog = {})}>Add room</button>
+		</div>
+		{#if rooms.length === 0}
+			<p class="muted">No rooms yet.</p>
+		{:else}
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Name</th>
+							<th>Devices</th>
+							<th><span class="sr-only">Actions</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each rooms as room (room.id)}
+							<tr>
+								<td class="name">{room.name}</td>
+								<td class="sub">{countText(devicesIn(room.id))}</td>
+								<td>
+									<div class="actions">
+										<button
+											class="btn ghost"
+											type="button"
+											aria-label="Rename {room.name}"
+											onclick={() => (roomDialog = { room })}
+										>
+											Rename
+										</button>
+										<button
+											class="btn ghost"
+											type="button"
+											aria-label="Delete {room.name}"
+											onclick={() => (roomDialog = { room, deleting: true })}
+										>
+											Delete
+										</button>
+									</div>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</section>
+{/if}
+
+{#if roomDialog}
+	<RoomDialog
+		room={roomDialog.room}
+		deleting={roomDialog.deleting}
+		deviceCount={roomDialog.room ? devicesIn(roomDialog.room.id) : 0}
+		onsaved={roomSaved}
+		ondeleted={roomDeleted}
+		onclose={() => (roomDialog = undefined)}
+	/>
+{/if}
+
 {#if editing}
 	<DeviceDialog
 		device={editing}
@@ -171,6 +255,14 @@
 {/if}
 
 <style>
+	.rooms {
+		margin-top: 32px;
+	}
+
+	.rooms h2 {
+		font-weight: 500;
+	}
+
 	.announcement {
 		margin: 0 0 12px;
 		color: var(--success);
