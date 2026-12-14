@@ -5,6 +5,8 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 import { msw } from 'msw/vite';
 
 export default defineConfig({
+	// The owner's homelab reverse proxy (HTTPS, so the microphone works there too).
+	server: { allowedHosts: ['test1.homelab'] },
 	plugins: [
 		sveltekit({
 			compilerOptions: {
