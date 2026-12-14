@@ -64,6 +64,8 @@ Deps: W4.
 Talk to Alfred in the browser: hold a button (or Space), mic → server, play the answer,
 show the state (circle/wave) and streamed text. Uses the browser transport from protocol P3.
 Q: circle vs. wave visual for the first version.
+Decided: circle (the hold button is the state visual); a list of this visit's answers (gone after
+reload); the browser resamples the microphone to 16 kHz; a dev proxy to a real server only on request.
 Deps: W4, protocol P3.
 
 ## Custom voices (added 2026-12-13)

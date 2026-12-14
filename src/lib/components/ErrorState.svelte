@@ -1,8 +1,9 @@
 <script lang="ts">
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import type { Snippet } from 'svelte';
 
-	type Props = { title: string; text?: string; onretry?: () => void };
-	let { title, text, onretry }: Props = $props();
+	type Props = { title: string; text?: string; onretry?: () => void; children?: Snippet };
+	let { title, text, onretry, children }: Props = $props();
 </script>
 
 <div class="error">
@@ -11,6 +12,7 @@
 		<div>
 			<strong>{title}</strong>
 			{#if text}<div class="muted">{text}</div>{/if}
+			{@render children?.()}
 		</div>
 	</div>
 	{#if onretry}<button class="btn" type="button" onclick={onretry}>Retry</button>{/if}

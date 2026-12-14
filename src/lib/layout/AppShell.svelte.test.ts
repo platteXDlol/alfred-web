@@ -45,10 +45,18 @@ describe('app shell', () => {
 		expect(link).toHaveAttribute('aria-current', 'page');
 	});
 
+	it('links to Talk', () => {
+		renderShell('/talk');
+		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
+		const link = within(rail).getByRole('link', { name: 'Talk' });
+		expect(link).toHaveAttribute('href', '/talk');
+		expect(link).toHaveAttribute('aria-current', 'page');
+	});
+
 	it('lists pages that are not built yet as unavailable, not as working links', () => {
 		renderShell();
 		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
-		for (const name of ['Talk', 'Memory', 'Timings']) {
+		for (const name of ['Memory', 'Timings']) {
 			const item = within(rail).getByRole('link', { name });
 			expect(item).toHaveAttribute('aria-disabled', 'true');
 			expect(item).not.toHaveAttribute('href');

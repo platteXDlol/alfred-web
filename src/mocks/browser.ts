@@ -1,7 +1,8 @@
 import { setupWorker } from 'msw/browser';
 import { handlers, mock, resetMock, type MockState } from './handlers';
+import { voiceHandler } from './voice';
 
-export const worker = setupWorker(...handlers);
+export const worker = setupWorker(...handlers, voiceHandler);
 
 // pnpm dev only. Start state: ?mock=setup (first visit), ?mock=login (logged out) or ?mock=ready.
 // The mock state is kept in localStorage so a reload does not log you out.
