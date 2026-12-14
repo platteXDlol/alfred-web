@@ -28,8 +28,11 @@ type Header = {
 	payload_length?: number;
 };
 
-export function decodeEvent(msg: ArrayBuffer | Uint8Array): WyomingEvent {
-	const bytes = msg instanceof Uint8Array ? msg : new Uint8Array(msg);
+export function decodeEvent(msg: ArrayBuffer | ArrayBufferView): WyomingEvent {
+	// isView, not instanceof: test mocks hand over typed arrays from another realm.
+	const bytes = ArrayBuffer.isView(msg)
+		? new Uint8Array(msg.buffer, msg.byteOffset, msg.byteLength)
+		: new Uint8Array(msg);
 	const nl = bytes.indexOf(10);
 	if (nl < 0) throw new Error('Wyoming event without header line');
 	const dec = new TextDecoder();
