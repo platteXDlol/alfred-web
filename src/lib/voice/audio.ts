@@ -117,6 +117,7 @@ export const openMic: OpenMic = async (onChunk) => {
 		});
 	// The browser resamples the microphone to 16 kHz (owner decision W10).
 	const ctx = new AudioContext({ sampleRate: MIC_FORMAT.rate });
+	await ctx.resume(); // a context may start suspended; the press on the talk button allows it
 	const url = URL.createObjectURL(new Blob([captureProcessor], { type: 'text/javascript' }));
 	try {
 		await ctx.audioWorklet.addModule(url);
@@ -130,7 +131,9 @@ export const openMic: OpenMic = async (onChunk) => {
 		if (data === 'stopped') stopped?.();
 		else if (data instanceof ArrayBuffer) onChunk(new Uint8Array(data));
 	};
-	source.connect(node);
+	// Silent (the worklet writes no output). Chrome runs it without this; kept like slowcore for
+	// browsers that only process nodes connected to the output. Untested outside Chrome.
+	source.connect(node).connect(ctx.destination);
 	return {
 		async stop() {
 			// Wait for the last packet (at most 1 s), then release the microphone.
