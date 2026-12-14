@@ -37,6 +37,7 @@ export const voiceHandler = voice.addEventListener('connection', ({ client }) =>
 	const state = (s: string) => send('alfred-state', { state: s });
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	let speaking = false;
+	let recording = false;
 	const later = (steps: number, fn: () => void) => timers.push(setTimeout(fn, steps * STEP_MS));
 
 	function answer() {
@@ -85,9 +86,12 @@ export const voiceHandler = voice.addEventListener('connection', ({ client }) =>
 				timers = [];
 				if (speaking) send('audio-stop');
 				speaking = false;
+				recording = true;
 				state('listening');
 				break;
 			case 'audio-stop':
+				if (!recording) break; // like alfred-server: nothing is being recorded
+				recording = false;
 				answer();
 				break;
 		}
