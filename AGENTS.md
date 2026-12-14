@@ -35,6 +35,7 @@ Work items: [docs/TICKETS.md](docs/TICKETS.md).
 - In `pnpm dev` pick the start state with `?mock=setup` (first visit), `?mock=login` (logged out) or `?mock=ready`; it is kept across reloads. Mock login: `bruce` / `correct horse battery`.
 - Mock provider tests: hosts ending in `.invalid` fail as unreachable, Anthropic without a key fails with 401, Speaches lists voices.
 - Mock settings: alfred-server has no `/settings` yet, so the mock follows the contract; field errors use dotted keys (`homeAssistant.url`, `models.fastModel`). Home Assistant and search tests fail for `.invalid` hosts, a missing token/key or search turned off.
+- Mock voice socket (`src/mocks/voice.ts`, `ws.link`): answers `alfred-hello`, then every recording with a short streamed text and a 440 Hz tone; no full model in `mock.settings` gives `error not_configured`. `dropVoiceClients(code)` closes the sockets (1000 = logout, other codes = network drop). Audio (`#lib/voice/audio.ts`) is mocked in page tests (jsdom has none); the real microphone and playback are only checked in a browser.
 - Mock pairing: in `pnpm dev` only, a "Bedroom satellite" pairs 5 s after a pairing code is created (`src/mocks/browser.ts`); tests add devices to `mock.devices` themselves.
 
 ## Working rules (all Alfred repos – mandatory)
