@@ -39,7 +39,9 @@ export class VoiceSession {
 	#retryMs: number;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
 	#mic: { stop(): Promise<void> } | null = null;
-	#wantTalk = false;
+	// Start and stop run one after the other, so a quick release, a second release or a press
+	// during the permission prompt can never overlap (overlaps sent audio-stop twice).
+	#queue: Promise<void> = Promise.resolve();
 	#current: Answer | null = null; // the answer that is streaming in
 	#ttsFormat: AudioFormat = MIC_FORMAT;
 
@@ -70,7 +72,7 @@ export class VoiceSession {
 		ws.onclose = (e: CloseEvent) => {
 			if (this.#ws !== ws || this.#closed) return;
 			this.#ws = null;
-			void this.#stopMic();
+			void this.#enqueue(() => this.#stopMic());
 			this.#opts.player.stop();
 			if (e.code === 1000) {
 				this.state = 'offline';
@@ -86,44 +88,52 @@ export class VoiceSession {
 	close() {
 		this.#closed = true;
 		clearTimeout(this.#retryTimer);
-		void this.#stopMic();
+		void this.#enqueue(() => this.#stopMic());
 		this.#opts.player.stop();
 		this.#ws?.close(1000);
 		this.#ws = null;
 	}
 
 	/** Starts a recording; while Alfred speaks it interrupts him (barge-in). */
-	async startTalking() {
-		if (!this.#ws || this.#wantTalk || this.state === 'connecting' || this.state === 'offline')
-			return;
-		this.#wantTalk = true;
-		this.error = null;
-		this.#opts.player.stop();
-		let mic;
-		try {
-			mic = await this.#opts.openMic((pcm) => {
-				if (this.#mic) this.#send('audio-chunk', MIC_FORMAT, pcm);
-			});
-		} catch (err) {
-			this.#wantTalk = false;
-			this.error = {
-				code: 'microphone',
-				message: err instanceof Error ? err.message : String(err)
-			};
-			return;
+	startTalking(): Promise<void> {
+		if (!this.#ws || this.state === 'connecting' || this.state === 'offline') {
+			return Promise.resolve();
 		}
-		this.#send('audio-start', MIC_FORMAT);
-		this.#mic = mic;
-		this.#current = null;
-		if (!this.#wantTalk) await this.stopTalking(); // released while the microphone was opening
+		this.error = null;
+		this.#opts.player.stop(); // at once, not after the queue
+		return this.#enqueue(async () => {
+			if (this.#mic) return; // already recording (e.g. key repeat with a pointer)
+			let mic: Awaited<ReturnType<OpenMic>> | undefined;
+			try {
+				mic = await this.#opts.openMic((pcm) => {
+					if (this.#mic === mic) this.#send('audio-chunk', MIC_FORMAT, pcm);
+				});
+			} catch (err) {
+				this.error = {
+					code: 'microphone',
+					message: err instanceof Error ? err.message : String(err)
+				};
+				return;
+			}
+			this.#send('audio-start', MIC_FORMAT);
+			this.#mic = mic;
+			this.#current = null;
+		});
 	}
 
-	/** Ends the recording; the server then answers. */
-	async stopTalking() {
-		this.#wantTalk = false;
-		if (!this.#mic) return;
-		await this.#stopMic(); // flushes the last chunk first
-		this.#send('audio-stop');
+	/** Ends the recording; the server then answers. Calling it again does nothing. */
+	stopTalking(): Promise<void> {
+		return this.#enqueue(async () => {
+			if (!this.#mic) return;
+			await this.#stopMic(); // flushes the last chunk first
+			this.#send('audio-stop');
+		});
+	}
+
+	#enqueue(step: () => Promise<void>): Promise<void> {
+		const run = this.#queue.then(step);
+		this.#queue = run.catch(() => {}); // one failed step must not block the next
+		return run;
 	}
 
 	async #stopMic() {

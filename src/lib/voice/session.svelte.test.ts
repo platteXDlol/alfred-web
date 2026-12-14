@@ -93,6 +93,21 @@ describe('VoiceSession', () => {
 		await vi.waitFor(() => expect(s.state).toBe('listening'));
 	});
 
+	// Bug: releasing twice (e.g. pointer and key) sent audio-stop twice, so two answers interleaved.
+	it('ends a recording only once when released twice', async () => {
+		const { s, micStopped } = start();
+		await vi.waitFor(() => expect(s.state).toBe('idle'));
+		await s.startTalking();
+		void s.stopTalking();
+		void s.stopTalking();
+		await vi.waitFor(() => expect(s.answers[0]?.text).toMatch(/Alfred\.$/));
+		await vi.waitFor(() => expect(s.state).toBe('idle'));
+		expect(s.answers.map((a) => a.text)).toEqual([
+			'Of course, Master. This is a mock answer from Alfred.'
+		]);
+		expect(micStopped).toHaveBeenCalledTimes(1); // so audio-stop went out once
+	});
+
 	it('reports a blocked microphone and sends nothing', async () => {
 		const f = fakes();
 		f.openMic.mockRejectedValue(new Error('Microphone blocked.'));
