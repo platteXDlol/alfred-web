@@ -11,10 +11,10 @@
 	type Props = { pathname: string; variant: 'rail' | 'drawer'; onnavigate?: () => void };
 	let { pathname, variant, onnavigate }: Props = $props();
 
-	// Pages without a route are not built yet (tickets W8–W10); add the route when a page lands.
+	// Pages without a route are not built yet (tickets W8, W9); add the route when a page lands.
 	const items = [
 		{ label: 'Home', route: '/' as const, icon: House },
-		{ label: 'Talk', icon: Mic },
+		{ label: 'Talk', route: '/talk' as const, icon: Mic },
 		{ label: 'Providers', route: '/providers' as const, icon: Server },
 		{ label: 'Devices', route: '/devices' as const, icon: Speaker },
 		{ label: 'Settings', route: '/settings' as const, icon: Settings },
