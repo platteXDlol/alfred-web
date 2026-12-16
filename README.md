@@ -29,8 +29,8 @@ pnpm check   # typecheck, lint, test, build
 Behind an HTTPS reverse proxy: pass the original `Host` and `X-Forwarded-Proto`, and allow WebSocket upgrades.
 
 ```sh
-docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t zot.homelab/alfred/alfred-web:test .
-docker push zot.homelab/alfred/alfred-web:test
+docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t zot.lab.homelab/alfred/alfred-web:test .
+docker push zot.lab.homelab/alfred/alfred-web:test
 ```
 
 ## Related repos
