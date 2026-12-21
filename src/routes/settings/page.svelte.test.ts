@@ -159,6 +159,20 @@ describe('models', () => {
 	});
 });
 
+describe('fast model answers', () => {
+	it('shows the saved choice and saves a change with the models', async () => {
+		render(Page);
+		const s = await section('Models');
+		const box = s.getByRole('checkbox', { name: /Fast model may answer small talk itself/ });
+		expect(box).toBeChecked();
+		expect(box).toHaveAccessibleDescription(/full model/);
+		await fireEvent.click(box);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save Models' }));
+		await waitFor(() => expect(mock.settings.models.fastModelAnswers).toBe(false));
+		expect(mock.settings.models.fastModel?.model).toBe('llama3.2:3b');
+	});
+});
+
 describe('home assistant', () => {
 	const save = () => screen.getByRole('button', { name: 'Save Home Assistant' });
 

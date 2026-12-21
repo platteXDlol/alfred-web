@@ -53,8 +53,10 @@
 				) as Record<Role, Choice>
 		)
 	);
+	let fastModelAnswers = $state(untrack(() => settings.models.fastModelAnswers ?? false));
 	const dirty = $derived(
-		ROLES.some(({ role }) => !same(toRef(choices[role]), settings.models[role]))
+		fastModelAnswers !== (settings.models.fastModelAnswers ?? false) ||
+			ROLES.some(({ role }) => !same(toRef(choices[role]), settings.models[role]))
 	);
 
 	// The contract has no model list: a provider test discovers models and voices, once per visit.
@@ -93,7 +95,10 @@
 			)
 		);
 	const body = () => ({
-		models: Object.fromEntries(ROLES.map(({ role }) => [role, toRef(choices[role])]))
+		models: {
+			...Object.fromEntries(ROLES.map(({ role }) => [role, toRef(choices[role])])),
+			fastModelAnswers
+		}
 	});
 </script>
 
@@ -175,6 +180,21 @@
 						{/if}
 					</div>
 				</div>
+				{#if role === 'fastModel'}
+					<div class="answers">
+						<label class="check">
+							<input
+								type="checkbox"
+								bind:checked={fastModelAnswers}
+								aria-describedby="{id}-answers-help"
+							/>Fast model may answer small talk itself
+						</label>
+						<span class="help" id="{id}-answers-help">
+							Quicker replies to “hello” or “thanks”. Off: every reply that is not a command goes to
+							the full model, which is safer with weak small models.
+						</span>
+					</div>
+				{/if}
 			{/each}
 		</div>
 	{/snippet}
@@ -220,6 +240,32 @@
 
 	.cell:empty {
 		display: none;
+	}
+
+	.answers {
+		display: grid;
+		gap: 2px;
+	}
+
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: fit-content;
+		min-height: 32px;
+	}
+
+	.check input {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: var(--accent);
+	}
+
+	@media (pointer: coarse) {
+		.check {
+			min-height: 44px;
+		}
 	}
 
 	/* Wide screens: one row per job, column titles replace the per-field labels. */
