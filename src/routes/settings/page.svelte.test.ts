@@ -548,6 +548,23 @@ describe('custom voices', () => {
 		play.mockRestore();
 	});
 
+	it('plays an uploaded voice with its own recording', async () => {
+		const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:voice');
+		Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+		const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+		render(Page);
+		await section('Models');
+		await fireEvent.click((await voices()).getByRole('button', { name: 'Add voice' }));
+		const d = dialog();
+		await type(d.getByLabelText('Name'), 'Jeeves');
+		await pick(d.getByLabelText('Recording'), clip(4321));
+		await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
+		await fireEvent.click(await (await voices()).findByRole('button', { name: 'Play Jeeves' }));
+		await waitFor(() => expect(play).toHaveBeenCalled());
+		expect(createObjectURL.mock.calls.at(-1)?.[0].size).toBe(4321);
+		play.mockRestore();
+	});
+
 	it('records with the microphone, previews and uploads the recording', async () => {
 		const stopTrack = vi.fn();
 		vi.stubGlobal('isSecureContext', true);

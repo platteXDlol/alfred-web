@@ -80,24 +80,31 @@ const SEED_VOICES: Voice[] = [
 		createdAt: '2026-12-13T18:10:47Z'
 	}
 ];
-// 0.1 s of silence; the mock cannot convert uploads, so every voice plays this.
+// The mock cannot convert audio: an uploaded voice plays its original file (kept until a reload),
+// the example voices play this soft 1.5 s tone, so Play is audible in pnpm dev.
+const uploadedAudio = new Map<string, Blob>();
 const VOICE_WAV = (() => {
-	const pcm = 2400 * 2;
-	const v = new DataView(new ArrayBuffer(44 + pcm));
+	const rate = 24000;
+	const samples = rate * 1.5;
+	const v = new DataView(new ArrayBuffer(44 + samples * 2));
 	const ascii = (at: number, s: string) =>
 		[...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
 	ascii(0, 'RIFF');
-	v.setUint32(4, 36 + pcm, true);
+	v.setUint32(4, 36 + samples * 2, true);
 	ascii(8, 'WAVEfmt ');
 	v.setUint32(16, 16, true);
-	v.setUint16(20, 1, true);
-	v.setUint16(22, 1, true);
-	v.setUint32(24, 24000, true);
-	v.setUint32(28, 48000, true);
+	v.setUint16(20, 1, true); // PCM
+	v.setUint16(22, 1, true); // mono
+	v.setUint32(24, rate, true);
+	v.setUint32(28, rate * 2, true);
 	v.setUint16(32, 2, true);
 	v.setUint16(34, 16, true);
 	ascii(36, 'data');
-	v.setUint32(40, pcm, true);
+	v.setUint32(40, samples * 2, true);
+	for (let i = 0; i < samples; i++) {
+		const fade = Math.min(1, i / 2400, (samples - i) / 2400); // no clicks at start and end
+		v.setInt16(44 + i * 2, Math.sin((2 * Math.PI * 440 * i) / rate) * 6000 * fade, true);
+	}
 	return v.buffer;
 })();
 const MAX_VOICE_UPLOAD = 10 << 20;
@@ -708,6 +715,7 @@ export const handlers = [
 			createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z')
 		};
 		mock.voices.push(voice);
+		if (file) uploadedAudio.set(voice.id, file);
 		return response(201).json(voice);
 	}),
 
@@ -747,7 +755,11 @@ export const handlers = [
 			? response(401).json(notLoggedIn)
 			: !mock.voices.some((v) => v.id === params.id)
 				? response(404).json(notFound)
-				: response.untyped(new Response(VOICE_WAV, { headers: { 'Content-Type': 'audio/wav' } }))
+				: response.untyped(
+						new Response(uploadedAudio.get(params.id) ?? VOICE_WAV, {
+							headers: { 'Content-Type': uploadedAudio.get(params.id)?.type || 'audio/wav' }
+						})
+					)
 	),
 
 	http.get('/turns', ({ query, response }) => {
