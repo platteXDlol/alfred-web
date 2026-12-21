@@ -224,17 +224,20 @@
 		</div>
 		<details class="advanced">
 			<summary>Advanced</summary>
-			{#each LLMS.filter(({ role }) => choices[role].providerId) as { role, label } (role)}
-				<Field
-					label="{label} context size"
-					bind:value={choices[role].contextTokens}
-					error={errors[`models.${role}.contextTokens`]}
-					help="Tokens the model can read at once: the budget for prompt, memory and conversation. Empty: Alfred asks the provider, or uses 8192 if it cannot."
-					inputmode="numeric"
-				/>
-			{:else}
-				<p class="muted">Choose a fast or full model first.</p>
-			{/each}
+			<!-- A wrapper: <details> puts its content in a box that ignores display: grid in Chrome. -->
+			<div class="advanced-fields">
+				{#each LLMS.filter(({ role }) => choices[role].providerId) as { role, label } (role)}
+					<Field
+						label="{label} context size"
+						bind:value={choices[role].contextTokens}
+						error={errors[`models.${role}.contextTokens`]}
+						help="Tokens the model can read at once: the budget for prompt, memory and conversation. Empty: Alfred asks the provider, or uses 8192 if it cannot."
+						inputmode="numeric"
+					/>
+				{:else}
+					<p class="muted">Choose a fast or full model first.</p>
+				{/each}
+			</div>
 		</details>
 	{/snippet}
 </SettingsForm>
@@ -282,9 +285,13 @@
 	}
 
 	.advanced {
-		display: grid;
-		gap: 12px;
 		margin-top: 16px;
+	}
+
+	.advanced-fields {
+		display: grid;
+		gap: 16px;
+		margin-top: 12px;
 	}
 
 	.advanced summary {
