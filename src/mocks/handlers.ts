@@ -94,6 +94,9 @@ const SEED_DEVICES: Device[] = [
 const SEED_SETTINGS: Settings = {
 	assistantName: 'Alfred',
 	formOfAddress: 'Master',
+	language: null,
+	memorySize: 'small',
+	sessionIdleMinutes: 15,
 	models: {
 		speechToText: { providerId: 'prov_speaches', model: 'Systran/faster-whisper-small.en' },
 		textToSpeech: {
@@ -101,7 +104,8 @@ const SEED_SETTINGS: Settings = {
 			model: 'speaches-ai/Kokoro-82M-v1.0-ONNX',
 			voice: 'bm_george'
 		},
-		fastModel: { providerId: 'prov_ollama', model: 'llama3.2:3b' },
+		fastModel: { providerId: 'prov_ollama', model: 'llama3.2:3b', contextTokens: 4096 },
+		fastModelAnswers: true,
 		fullModel: { providerId: 'prov_anthropic', model: 'claude-sonnet-4-5' }
 	},
 	homeAssistant: { url: 'http://homeassistant.local:8123', hasToken: true },
@@ -457,7 +461,7 @@ export const handlers = [
 		return response(204).empty();
 	}),
 
-	// alfred-server has no /settings yet: rules follow the contract, error field keys are dotted.
+	// Rules follow the contract; error field keys are dotted.
 	http.get('/settings', ({ response }) =>
 		mock.loggedIn ? response(200).json(mock.settings) : response(401).json(notLoggedIn)
 	),
@@ -487,7 +491,7 @@ export const handlers = [
 			...Object.fromEntries(
 				Object.entries(models).map(([role, ref]) => [
 					`models.${role}`,
-					ref && !mock.providers.some((p) => p.id === ref.providerId)
+					typeof ref === 'object' && ref && !mock.providers.some((p) => p.id === ref.providerId)
 						? 'No such provider.'
 						: undefined
 				])

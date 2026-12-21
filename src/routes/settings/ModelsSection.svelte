@@ -8,7 +8,7 @@
 	type Settings = components['schemas']['Settings'];
 	type ModelRef = components['schemas']['ModelRef'];
 	type TestResult = components['schemas']['ProviderTestResult'];
-	type Role = keyof Settings['models'];
+	type Role = Exclude<keyof Settings['models'], 'fastModelAnswers'>;
 	type Props = {
 		settings: Settings;
 		providers: components['schemas']['Provider'][];
