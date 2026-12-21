@@ -471,6 +471,7 @@ export const handlers = [
 		const {
 			assistantName,
 			formOfAddress,
+			language,
 			models = {},
 			homeAssistant,
 			search
@@ -485,6 +486,10 @@ export const handlers = [
 			formOfAddress:
 				formOfAddress && [...formOfAddress.trim()].length > 40
 					? 'Must be at most 40 characters.'
+					: undefined,
+			language:
+				language && !/^[a-z]{2}$/.test(language)
+					? "Use a two-letter language code like de or en, or null for the user's language."
 					: undefined,
 			'homeAssistant.url': checkUrl(homeAssistant?.url),
 			'search.url': checkUrl(search?.url),
@@ -501,6 +506,7 @@ export const handlers = [
 		const s = mock.settings;
 		if (name !== undefined) s.assistantName = name;
 		if (formOfAddress !== undefined) s.formOfAddress = formOfAddress.trim();
+		if (language !== undefined) s.language = language;
 		Object.assign(s.models, models);
 		// Secrets: absent keeps them; null or "" removes them.
 		if (homeAssistant?.url !== undefined) s.homeAssistant.url = homeAssistant.url;

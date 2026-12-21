@@ -307,6 +307,27 @@ describe('assistant', () => {
 		expect(save).toBeDisabled();
 	});
 
+	it('chooses the answer language and back to automatic', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const language = s.getByLabelText('Answer language');
+		expect(language).toHaveValue('');
+		expect(language).toHaveAccessibleDescription(/language you speak/);
+		await choose(language, 'de');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.language).toBe('de'));
+		await choose(language, '');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.language).toBeNull());
+	});
+
+	it('keeps a language that is not in the list', async () => {
+		mock.settings.language = 'nl';
+		render(Page);
+		const s = await section('Assistant');
+		expect(s.getByLabelText('Answer language')).toHaveValue('nl');
+	});
+
 	it('shows server errors at the field', async () => {
 		render(Page);
 		const s = await section('Assistant');
