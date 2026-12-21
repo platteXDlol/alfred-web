@@ -21,6 +21,9 @@ export type MockState = {
 	// alfred-server keeps one pairing code at a time; a new one replaces it.
 	pairingCode: PairingCode | null;
 	settings: Settings;
+	memory: { user: string; memory: string };
+	// Stored conversations; DELETE /sessions sets it to 0.
+	conversations: number;
 };
 
 export const MOCK_OWNER = { username: 'bruce', password: 'correct horse battery' };
@@ -55,6 +58,21 @@ const SEED_PROVIDERS: Provider[] = [
 		hasApiKey: false
 	}
 ];
+
+// The contract examples (USER.md 99 bytes, MEMORY.md 114 bytes).
+const SEED_MEMORY = {
+	user: '# Bruce\n\n- Prefers to be called Master.\n- Wakes up at 6:30 on weekdays.\n- Drinks his coffee black.\n',
+	memory:
+		'# Memory\n\n- 2026-12-06: Car is due for service in January.\n- Alfred reminds Bruce to water the plants on Sundays.\n'
+};
+// Mirrors alfred-server: small limits, medium twice, large four times.
+const MEMORY_LIMITS = { user: 1375, memory: 2200 };
+const memoryFile = (file: 'user' | 'memory') => {
+	const content = mock.memory[file];
+	const factor = { small: 1, medium: 2, large: 4 }[mock.settings.memorySize];
+	const sizeBytes = new TextEncoder().encode(content).length;
+	return { file, content, sizeBytes, limitBytes: MEMORY_LIMITS[file] * factor };
+};
 
 export const mock = {} as MockState; // filled by resetMock() below
 
@@ -127,7 +145,9 @@ export function resetMock(state: Partial<MockState> = {}) {
 			rooms,
 			devices,
 			pairingCode: null,
-			settings: structuredClone(SEED_SETTINGS)
+			settings: structuredClone(SEED_SETTINGS),
+			memory: { ...SEED_MEMORY },
+			conversations: 3
 		},
 		state
 	);
@@ -528,6 +548,43 @@ export const handlers = [
 		if (search?.url !== undefined) s.search.url = search.url;
 		if (search && 'apiKey' in search) s.search.hasApiKey = !!search.apiKey;
 		return response(200).json(s);
+	}),
+
+	http.get('/memory/{file}', ({ params, response }) =>
+		mock.loggedIn ? response(200).json(memoryFile(params.file)) : response(401).json(notLoggedIn)
+	),
+
+	http.put('/memory/{file}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const { content } = await request.json();
+		const old = memoryFile(params.file);
+		const size = new TextEncoder().encode(content).length;
+		// A file over a lowered limit may still shrink.
+		if (size > old.limitBytes && size > old.sizeBytes) {
+			const name = params.file === 'user' ? 'USER.md' : 'MEMORY.md';
+			return response(413).json({
+				code: 'too_large',
+				message: `${name} would be ${size} bytes; the limit is ${old.limitBytes}. Nothing was saved.`
+			});
+		}
+		mock.memory[params.file] = content;
+		return response(200).json(memoryFile(params.file));
+	}),
+
+	http.get('/memory/export', ({ response }) =>
+		mock.loggedIn
+			? response.untyped(
+					new Response(new Uint8Array([0x50, 0x4b, 5, 6]), {
+						headers: { 'Content-Type': 'application/zip' }
+					})
+				)
+			: response(401).json(notLoggedIn)
+	),
+
+	http.delete('/sessions', ({ response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		mock.conversations = 0;
+		return response(204).empty();
 	}),
 
 	http.post('/settings/home-assistant/test', ({ response }) =>
