@@ -68,6 +68,26 @@ Decided: circle (the hold button is the state visual); a list of this visit's an
 reload); the browser resamples the microphone to 16 kHz; a dev proxy to a real server only on request.
 Deps: W4, protocol P3.
 
+## Server catch-up (added 2026-12-21)
+
+The server implemented contract v0.3.0–v0.6.0; the dashboard pins v0.6.0 (`chore/contract-0.6.0`).
+
+**W12 Fast model answers** – `feat/settings-fields`
+Checkbox "Fast model may answer small talk itself" next to the fast model (`models.fastModelAnswers`, default off).
+Deps: contract v0.3.0.
+
+**W13 Answer language** – `feat/settings-fields`
+Field "Answer language" (`language`: empty = the language the user speaks, or a two-letter code like de/en).
+Deps: contract v0.4.0.
+
+**W14 Memory and conversation settings** – `feat/settings-fields`
+Memory size (`memorySize`: small / medium / large), conversation window (`sessionIdleMinutes`, 1–120, default 15)
+and, under "Advanced", the context size per LLM (`contextTokens`, empty = detect).
+Deps: contract v0.5.0, v0.6.0.
+
+W12–W14: one PR, one commit per ticket (decided 2026-12-21: same page, one review). W8 (memory page) and W9
+(turn timings) follow in their own PRs; W8 also shows `sizeBytes` over `limitBytes` after a lowered memory size.
+
 ## Custom voices (added 2026-12-13)
 
 **W11 Custom voices** – `feat/custom-voices`
