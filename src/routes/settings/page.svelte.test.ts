@@ -420,3 +420,183 @@ describe('assistant', () => {
 		expect(await s.findByRole('alert')).toHaveTextContent('Server not reachable');
 	});
 });
+
+describe('custom voices', () => {
+	const voices = async () => within(await screen.findByRole('region', { name: 'Custom voices' }));
+	const dialog = () => within(screen.getByRole('dialog'));
+	const pick = (input: HTMLElement, file: File) =>
+		fireEvent.change(input, { target: { files: [file] } });
+	const clip = (bytes = 4000) =>
+		new File([new Uint8Array(bytes)], 'butler.wav', { type: 'audio/wav' });
+
+	it('lists the voices with length and reference text', async () => {
+		render(Page);
+		await section('Models');
+		const list = await voices();
+		const row = within(list.getByText('Butler').closest('tr')!);
+		expect(row.getByText('12.4 s')).toBeInTheDocument();
+		expect(row.getByText(/Dinner is served/)).toBeInTheDocument();
+		expect(list.getByText('Grandma')).toBeInTheDocument();
+	});
+
+	it('uploads a recording with a name and shows it in the list and the voice choice', async () => {
+		render(Page);
+		await section('Models');
+		await fireEvent.click((await voices()).getByRole('button', { name: 'Add voice' }));
+		const d = dialog();
+		await type(d.getByLabelText('Name'), 'Jeeves');
+		await pick(d.getByLabelText('Recording'), clip());
+		await type(d.getByLabelText('Reference text'), 'Very good, sir.');
+		await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
+		expect(await (await voices()).findByText('Jeeves')).toBeInTheDocument();
+		expect(mock.voices.at(-1)).toMatchObject({ name: 'Jeeves', referenceText: 'Very good, sir.' });
+		const tts = await group('Text to speech');
+		await waitFor(() =>
+			expect(tts.getByRole('option', { name: 'Jeeves (custom)' })).toBeInTheDocument()
+		);
+	});
+
+	it('shows why a recording was refused and stores nothing', async () => {
+		render(Page);
+		await section('Models');
+		await fireEvent.click((await voices()).getByRole('button', { name: 'Add voice' }));
+		const d = dialog();
+		await type(d.getByLabelText('Name'), 'Short');
+		await pick(d.getByLabelText('Recording'), clip(10));
+		await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
+		await waitFor(() =>
+			expect(d.getByLabelText('Recording')).toHaveAccessibleDescription(/5 to 30 seconds/)
+		);
+		expect(mock.voices).toHaveLength(2);
+	});
+
+	it('asks for a name and a recording before uploading', async () => {
+		render(Page);
+		await section('Models');
+		await fireEvent.click((await voices()).getByRole('button', { name: 'Add voice' }));
+		const d = dialog();
+		await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
+		expect(d.getByLabelText('Name')).toHaveAccessibleDescription(/Enter a name/);
+		expect(d.getByLabelText('Recording')).toHaveAccessibleDescription(/Choose or record/);
+	});
+
+	it('renames a voice and corrects its reference text', async () => {
+		render(Page);
+		await section('Models');
+		const row = within((await voices()).getByText('Butler').closest('tr')!);
+		await fireEvent.click(row.getByRole('button', { name: 'Edit Butler' }));
+		const d = dialog();
+		await type(d.getByLabelText('Name'), 'Butler (evening)');
+		await type(d.getByLabelText('Reference text'), 'Good evening.');
+		await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
+		expect(await (await voices()).findByText('Butler (evening)')).toBeInTheDocument();
+		expect(mock.voices[0]).toMatchObject({
+			name: 'Butler (evening)',
+			referenceText: 'Good evening.'
+		});
+	});
+
+	it('uses a custom voice for text to speech', async () => {
+		render(Page);
+		const tts = await group('Text to speech');
+		const id = mock.voices[1].id;
+		await waitFor(() => tts.getByRole('option', { name: 'Grandma (custom)' }));
+		await choose(tts.getByLabelText('Voice'), `custom:${id}`);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save Models' }));
+		await waitFor(() =>
+			expect(mock.settings.models.textToSpeech).toEqual({
+				providerId: 'prov_speaches',
+				model: 'speaches-ai/Kokoro-82M-v1.0-ONNX',
+				customVoiceId: id
+			})
+		);
+	});
+
+	it('deletes after confirming; text to speech falls back to the default voice', async () => {
+		const [butler] = mock.voices;
+		mock.settings.models.textToSpeech = {
+			providerId: 'prov_speaches',
+			model: 'speaches-ai/Kokoro-82M-v1.0-ONNX',
+			customVoiceId: butler.id
+		};
+		render(Page);
+		const tts = await group('Text to speech');
+		await waitFor(() => expect(tts.getByLabelText('Voice')).toHaveValue(`custom:${butler.id}`));
+		const row = within((await voices()).getByText('Butler').closest('tr')!);
+		await fireEvent.click(row.getByRole('button', { name: 'Delete Butler' }));
+		const d = dialog();
+		expect(d.getByText(/default voice/)).toBeInTheDocument();
+		await fireEvent.click(d.getByRole('button', { name: 'Delete' }));
+		await waitFor(() =>
+			expect(screen.getByRole('region', { name: 'Custom voices' }).textContent).not.toContain(
+				'Butler'
+			)
+		);
+		expect(mock.settings.models.textToSpeech?.customVoiceId).toBeUndefined();
+		expect(tts.getByLabelText('Voice')).toHaveValue('');
+		expect(screen.getByRole('button', { name: 'Save Models' })).toBeDisabled();
+	});
+
+	it('plays a stored recording', async () => {
+		Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:voice'), revokeObjectURL: vi.fn() });
+		const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+		render(Page);
+		await section('Models');
+		const row = within((await voices()).getByText('Butler').closest('tr')!);
+		await fireEvent.click(row.getByRole('button', { name: 'Play Butler' }));
+		await waitFor(() => expect(play).toHaveBeenCalled());
+		play.mockRestore();
+	});
+
+	it('records with the microphone, previews and uploads the recording', async () => {
+		const stopTrack = vi.fn();
+		vi.stubGlobal('isSecureContext', true);
+		vi.stubGlobal('navigator', {
+			...navigator,
+			mediaDevices: {
+				getUserMedia: vi.fn(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }] }))
+			}
+		});
+		class FakeRecorder {
+			static isTypeSupported = () => true;
+			mimeType = 'audio/webm';
+			ondataavailable?: (e: { data: Blob }) => void;
+			onstop?: () => void;
+			start() {}
+			stop() {
+				this.ondataavailable?.({ data: new Blob([new Uint8Array(5000)], { type: 'audio/webm' }) });
+				this.onstop?.();
+			}
+		}
+		vi.stubGlobal('MediaRecorder', FakeRecorder);
+		Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:take'), revokeObjectURL: vi.fn() });
+		try {
+			render(Page);
+			await section('Models');
+			await fireEvent.click((await voices()).getByRole('button', { name: 'Add voice' }));
+			const d = dialog();
+			await type(d.getByLabelText('Name'), 'Me');
+			await fireEvent.click(d.getByRole('button', { name: 'Record' }));
+			await fireEvent.click(await d.findByRole('button', { name: 'Stop' }));
+			expect(await d.findByLabelText('Preview of the recording')).toBeInTheDocument();
+			expect(stopTrack).toHaveBeenCalled(); // the microphone is released
+			await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
+			expect(await (await voices()).findByText('Me')).toBeInTheDocument();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('explains that recording needs HTTPS or localhost', async () => {
+		vi.stubGlobal('isSecureContext', false);
+		try {
+			render(Page);
+			await section('Models');
+			await fireEvent.click((await voices()).getByRole('button', { name: 'Add voice' }));
+			expect(dialog().getByRole('button', { name: 'Record' })).toBeDisabled();
+			expect(dialog().getByText(/needs HTTPS or localhost/)).toBeInTheDocument();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
