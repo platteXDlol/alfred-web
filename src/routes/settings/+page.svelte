@@ -8,6 +8,7 @@
 	import AssistantSection from './AssistantSection.svelte';
 	import HomeAssistantSection from './HomeAssistantSection.svelte';
 	import MemorySection from './MemorySection.svelte';
+	import CustomVoices from './CustomVoices.svelte';
 	import ModelsSection from './ModelsSection.svelte';
 	import SearchSection from './SearchSection.svelte';
 
@@ -51,15 +52,21 @@
 
 	let settings = $state<Settings>();
 	let providers = $state<components['schemas']['Provider'][]>([]);
+	let voices = $state<components['schemas']['Voice'][]>([]);
 	let loadFailed = $state(false);
 
 	async function load() {
 		loadFailed = false;
 		settings = undefined;
 		try {
-			const [s, p] = await Promise.all([api.GET('/settings'), api.GET('/providers')]);
-			if (!s.data || !p.data) throw new Error('loading settings failed');
+			const [s, p, v] = await Promise.all([
+				api.GET('/settings'),
+				api.GET('/providers'),
+				api.GET('/voices')
+			]);
+			if (!s.data || !p.data || !v.data) throw new Error('loading settings failed');
 			providers = p.data;
+			voices = v.data;
 			settings = s.data;
 		} catch {
 			loadFailed = true;
@@ -68,6 +75,16 @@
 	void load();
 
 	const saved = (data: Settings) => (settings = data);
+
+	// Mirrors the server: text to speech with a deleted voice falls back to the default voice.
+	function voiceDeleted(id: string) {
+		const tts = settings?.models.textToSpeech;
+		if (settings && tts?.customVoiceId === id) {
+			const textToSpeech = { ...tts };
+			delete textToSpeech.customVoiceId;
+			settings = { ...settings, models: { ...settings.models, textToSpeech } };
+		}
+	}
 </script>
 
 <svelte:head>
@@ -115,7 +132,13 @@
 			{:else if t.id === 'memory'}
 				<MemorySection {settings} onsaved={saved} />
 			{:else if t.id === 'models'}
-				<ModelsSection {settings} {providers} onsaved={saved} />
+				<ModelsSection {settings} {providers} {voices} onsaved={saved} />
+				<!-- Outside the models form: its dialogs are forms themselves. -->
+				<CustomVoices
+					{voices}
+					onchange={(list: typeof voices) => (voices = list)}
+					ondeleted={voiceDeleted}
+				/>
 			{:else if t.id === 'home-assistant'}
 				<HomeAssistantSection {settings} onsaved={saved} />
 			{:else}

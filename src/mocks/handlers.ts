@@ -7,6 +7,7 @@ type Device = components['schemas']['Device'];
 type PairingCode = components['schemas']['PairingCode'];
 type Settings = components['schemas']['Settings'];
 type Turn = components['schemas']['Turn'];
+type Voice = components['schemas']['Voice'];
 
 // Typed against the contract: wrong paths, params or response bodies fail the type check.
 export const http = createOpenApiHttp<paths>({ baseUrl: '/api/v1' });
@@ -24,6 +25,7 @@ export type MockState = {
 	settings: Settings;
 	memory: { user: string; memory: string };
 	turns: Turn[]; // newest first
+	voices: Voice[]; // oldest first
 	// Stored conversations; DELETE /sessions sets it to 0.
 	conversations: number;
 };
@@ -60,6 +62,52 @@ const SEED_PROVIDERS: Provider[] = [
 		hasApiKey: false
 	}
 ];
+
+// The contract examples.
+const SEED_VOICES: Voice[] = [
+	{
+		id: 'voice_k3j9q2m8x1pa',
+		name: 'Butler',
+		referenceText: 'Good evening, sir. Dinner is served in the east wing.',
+		durationMs: 12400,
+		createdAt: '2026-12-13T18:02:11Z'
+	},
+	{
+		id: 'voice_p7w2c5n0d4rt',
+		name: 'Grandma',
+		referenceText: 'Hello my dear, have you eaten enough today?',
+		durationMs: 21050,
+		createdAt: '2026-12-13T18:10:47Z'
+	}
+];
+// The mock cannot convert audio: an uploaded voice plays its original file (kept until a reload),
+// the example voices play this soft 1.5 s tone, so Play is audible in pnpm dev.
+const uploadedAudio = new Map<string, Blob>();
+const VOICE_WAV = (() => {
+	const rate = 24000;
+	const samples = rate * 1.5;
+	const v = new DataView(new ArrayBuffer(44 + samples * 2));
+	const ascii = (at: number, s: string) =>
+		[...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+	ascii(0, 'RIFF');
+	v.setUint32(4, 36 + samples * 2, true);
+	ascii(8, 'WAVEfmt ');
+	v.setUint32(16, 16, true);
+	v.setUint16(20, 1, true); // PCM
+	v.setUint16(22, 1, true); // mono
+	v.setUint32(24, rate, true);
+	v.setUint32(28, rate * 2, true);
+	v.setUint16(32, 2, true);
+	v.setUint16(34, 16, true);
+	ascii(36, 'data');
+	v.setUint32(40, samples * 2, true);
+	for (let i = 0; i < samples; i++) {
+		const fade = Math.min(1, i / 2400, (samples - i) / 2400); // no clicks at start and end
+		v.setInt16(44 + i * 2, Math.sin((2 * Math.PI * 440 * i) / rate) * 6000 * fade, true);
+	}
+	return v.buffer;
+})();
+const MAX_VOICE_UPLOAD = 10 << 20;
 
 // The contract examples plus a fast-model turn, newest first.
 const SEED_TURNS: Turn[] = [
@@ -178,7 +226,8 @@ export function resetMock(state: Partial<MockState> = {}) {
 			settings: structuredClone(SEED_SETTINGS),
 			memory: { ...SEED_MEMORY },
 			conversations: 3,
-			turns: structuredClone(SEED_TURNS)
+			turns: structuredClone(SEED_TURNS),
+			voices: structuredClone(SEED_VOICES)
 		},
 		state
 	);
@@ -558,9 +607,13 @@ export const handlers = [
 			...Object.fromEntries(
 				Object.entries(models).map(([role, ref]) => [
 					`models.${role}`,
-					typeof ref === 'object' && ref && !mock.providers.some((p) => p.id === ref.providerId)
-						? 'No such provider.'
-						: undefined
+					typeof ref !== 'object' || !ref
+						? undefined
+						: !mock.providers.some((p) => p.id === ref.providerId)
+							? 'No such provider.'
+							: ref.customVoiceId && !mock.voices.some((v) => v.id === ref.customVoiceId)
+								? 'No such custom voice.'
+								: undefined
 				])
 			)
 		});
@@ -618,6 +671,96 @@ export const handlers = [
 		mock.turns = []; // the contract: deleting conversations also deletes the voice turns
 		return response(204).empty();
 	}),
+
+	http.get('/voices', ({ response }) =>
+		mock.loggedIn ? response(200).json(mock.voices) : response(401).json(notLoggedIn)
+	),
+
+	http.post('/voices', async ({ request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const form = await request.formData();
+		const text = (key: string) => {
+			const value = form.get(key);
+			return typeof value === 'string' ? value.trim() : '';
+		};
+		const name = text('name');
+		const referenceText = text('referenceText');
+		const audio = form.get('audio');
+		// A form part is a string or a file.
+		const file = typeof audio === 'string' ? null : audio;
+		if (file && file.size > MAX_VOICE_UPLOAD) {
+			const mb = (file.size / (1 << 20)).toFixed(1);
+			return response(413).json({
+				code: 'too_large',
+				message: `The file is ${mb} MB; the limit is 10 MB.`
+			});
+		}
+		// shortcut: the mock cannot decode audio; a file under 1000 bytes counts as a 3 s clip.
+		const fields = withoutUndefined({
+			name: !name || [...name].length > 80 ? 'Must be 1 to 80 characters.' : undefined,
+			referenceText:
+				[...referenceText].length > 1000 ? 'Must be at most 1000 characters.' : undefined,
+			audio: !file
+				? 'Choose a recording.'
+				: file.size < 1000
+					? 'Must be 5 to 30 seconds long; this clip is 3.0 s.'
+					: undefined
+		});
+		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
+		const voice: Voice = {
+			id: newId('voice'),
+			name,
+			referenceText,
+			durationMs: 12400,
+			createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+		};
+		mock.voices.push(voice);
+		if (file) uploadedAudio.set(voice.id, file);
+		return response(201).json(voice);
+	}),
+
+	http.patch('/voices/{id}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const voice = mock.voices.find((v) => v.id === params.id);
+		if (!voice) return response(404).json(notFound);
+		const { name, referenceText } = await request.json();
+		const fields = withoutUndefined({
+			name:
+				name !== undefined && (!name.trim() || [...name.trim()].length > 80)
+					? 'Must be 1 to 80 characters.'
+					: undefined,
+			referenceText:
+				referenceText !== undefined && [...referenceText.trim()].length > 1000
+					? 'Must be at most 1000 characters.'
+					: undefined
+		});
+		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
+		if (name !== undefined) voice.name = name.trim();
+		if (referenceText !== undefined) voice.referenceText = referenceText.trim();
+		return response(200).json(voice);
+	}),
+
+	http.delete('/voices/{id}', ({ params, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		if (!mock.voices.some((v) => v.id === params.id)) return response(404).json(notFound);
+		mock.voices = mock.voices.filter((v) => v.id !== params.id);
+		// Like the server: text to speech falls back to the provider's default voice.
+		const tts = mock.settings.models.textToSpeech;
+		if (tts?.customVoiceId === params.id) delete tts.customVoiceId;
+		return response(204).empty();
+	}),
+
+	http.get('/voices/{id}/audio', ({ params, response }) =>
+		!mock.loggedIn
+			? response(401).json(notLoggedIn)
+			: !mock.voices.some((v) => v.id === params.id)
+				? response(404).json(notFound)
+				: response.untyped(
+						new Response(uploadedAudio.get(params.id) ?? VOICE_WAV, {
+							headers: { 'Content-Type': uploadedAudio.get(params.id)?.type || 'audio/wav' }
+						})
+					)
+	),
 
 	http.get('/turns', ({ query, response }) => {
 		if (!mock.loggedIn) return response(401).json(notLoggedIn);

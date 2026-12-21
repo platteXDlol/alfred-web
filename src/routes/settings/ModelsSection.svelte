@@ -12,9 +12,10 @@
 	type Props = {
 		settings: Settings;
 		providers: components['schemas']['Provider'][];
+		voices: components['schemas']['Voice'][];
 		onsaved: (settings: Settings) => void;
 	};
-	let { settings, providers, onsaved }: Props = $props();
+	let { settings, providers, voices, onsaved }: Props = $props();
 	const id = $props.id();
 
 	const ROLES: { role: Role; label: string; help: string }[] = [
@@ -36,11 +37,12 @@
 	const LLMS = ROLES.filter(({ role }) => role === 'fastModel' || role === 'fullModel');
 
 	// Empty strings mean "not set"; the form works with plain strings, the API with ModelRef | null.
+	// A custom voice is the voice "custom:<id>", so one choice covers preset and custom voices.
 	type Choice = { providerId: string; model: string; voice: string; contextTokens: string };
 	const toChoice = (ref?: ModelRef | null): Choice => ({
 		providerId: ref?.providerId ?? '',
 		model: ref?.model ?? '',
-		voice: ref?.voice ?? '',
+		voice: ref?.customVoiceId ? `custom:${ref.customVoiceId}` : (ref?.voice ?? ''),
 		contextTokens: String(ref?.contextTokens ?? '')
 	});
 	const toRef = ({ providerId, model, voice, contextTokens }: Choice): ModelRef | null =>
@@ -48,7 +50,9 @@
 			? {
 					providerId,
 					model: model.trim(),
-					...(voice && { voice }),
+					...(voice.startsWith('custom:')
+						? { customVoiceId: voice.slice('custom:'.length) }
+						: voice && { voice }),
 					...(contextTokens.trim() && { contextTokens: Number(contextTokens.trim()) })
 				}
 			: null;
@@ -56,6 +60,7 @@
 		a?.providerId === b?.providerId &&
 		a?.model === b?.model &&
 		a?.voice === b?.voice &&
+		a?.customVoiceId === b?.customVoiceId &&
 		a?.contextTokens === b?.contextTokens;
 
 	// Created once after loading; later saves keep these values, so copying once is intended.
@@ -101,6 +106,17 @@
 		{ value: '', label: empty },
 		...[...new Set([...items, current].filter(Boolean))].map((v) => ({ value: v, label: v }))
 	];
+
+	// A deleted custom voice: back to the provider's default, like the server does.
+	$effect(() => {
+		const v = choices.textToSpeech.voice;
+		if (v.startsWith('custom:') && !voices.some((c) => `custom:${c.id}` === v)) {
+			choices.textToSpeech.voice = '';
+		}
+	});
+	const customOptions = $derived(
+		voices.map((v) => ({ value: `custom:${v.id}`, label: `${v.name} (custom)` }))
+	);
 
 	const validContext = (value: string) =>
 		!value || (/^\d+$/.test(value) && Number(value) >= 512 && Number(value) <= 2_000_000);
@@ -188,11 +204,23 @@
 					</div>
 					<div class="cell">
 						{#if role === 'textToSpeech' && typeof result === 'object'}
-							{#if result.voices.length}
+							{#if result.voices.length || customOptions.length}
+								<!-- shortcut: a provider without a voice list but with custom voices offers no typed
+								     preset voice; add a "Type a voice" option if a provider needs it. -->
 								<Field
 									label="Voice"
 									bind:value={choices[role].voice}
-									options={optionsFor(result.voices, choice.voice, 'Provider default')}
+									options={[
+										...optionsFor(
+											result.voices,
+											choice.voice.startsWith('custom:') ? '' : choice.voice,
+											'Provider default'
+										),
+										...customOptions
+									]}
+									help={customOptions.length
+										? 'Custom voices only work with voice-cloning models such as CosyVoice3 or VoxCPM2.'
+										: undefined}
 								/>
 							{:else}
 								<Field
