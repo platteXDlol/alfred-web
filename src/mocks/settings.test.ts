@@ -18,12 +18,25 @@ describe('settings mocks', () => {
 		expect(JSON.stringify(data)).not.toMatch(/"(token|apiKey)"/);
 	});
 
+	it('has every field the contract requires (v0.6.0)', async () => {
+		const { data } = await api.GET('/settings');
+		expect(data).toMatchObject({ language: null, memorySize: 'small', sessionIdleMinutes: 15 });
+		expect(typeof data?.models.fastModelAnswers).toBe('boolean');
+	});
+
 	it('changes only the fields sent and trims the name', async () => {
 		const { data } = await patch({ assistantName: ' Jarvis ', models: { fullModel: null } });
 		expect(data).toMatchObject({ assistantName: 'Jarvis', formOfAddress: 'Master' });
 		expect(data?.models.fullModel).toBeNull();
 		expect(data?.models.fastModel).toMatchObject({ providerId: 'prov_ollama' });
 		expect(mock.settings.assistantName).toBe('Jarvis');
+	});
+
+	it('stores fastModelAnswers without treating it as a model', async () => {
+		const { data, response } = await patch({ models: { fastModelAnswers: true } });
+		expect(response.status).toBe(200);
+		expect(data?.models.fastModelAnswers).toBe(true);
+		expect(data?.models.fastModel).toMatchObject({ providerId: 'prov_ollama' });
 	});
 
 	it('keeps secrets when left out and removes them with null', async () => {

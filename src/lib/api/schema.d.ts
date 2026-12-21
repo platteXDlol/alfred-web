@@ -353,7 +353,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export memory files and conversation history */
+        /**
+         * Export memory files and conversation history
+         * @description Zip with `USER.md`, `MEMORY.md` and `conversations.json` (all stored conversations with their exchanges and sources).
+         */
         get: operations["exportMemory"];
         put?: never;
         post?: never;
@@ -373,7 +376,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete all stored conversations (memory files stay) */
+        /**
+         * Delete all stored conversations (memory files stay)
+         * @description Also deletes the voice turns (`/turns`), because they contain what was said. USER.md and MEMORY.md stay.
+         */
         delete: operations["deleteSessions"];
         options?: never;
         head?: never;
@@ -411,6 +417,72 @@ export interface paths {
          *     The server only accepts an `Origin` equal to its own host.
          */
         get: operations["openVoiceSocket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Uploaded custom voices, oldest first */
+        get: operations["listVoices"];
+        put?: never;
+        /**
+         * Upload a custom voice
+         * @description A 5–30 s recording of one person speaking, at most 10 MB. The server converts it to
+         *     24 kHz mono and stores it. Without `referenceText` the server transcribes the clip with the
+         *     configured speech to text; if that is not set or fails, `referenceText` stays empty and can be
+         *     edited later (voice-cloning models such as CosyVoice3 sound wrong without it).
+         */
+        post: operations["uploadVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/voices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a voice
+         * @description If text to speech uses this voice, the server clears `customVoiceId` in the settings, so Alfred falls back to the provider's default voice.
+         */
+        delete: operations["deleteVoice"];
+        options?: never;
+        head?: never;
+        /** Rename a voice or correct its reference text */
+        patch: operations["updateVoice"];
+        trace?: never;
+    };
+    "/voices/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Play the stored recording (24 kHz mono WAV) */
+        get: operations["getVoiceAudio"];
         put?: never;
         post?: never;
         delete?: never;
@@ -484,6 +556,29 @@ export interface components {
             model: string;
             /** @description Only for text-to-speech */
             voice?: string;
+            /**
+             * @description Only for fastModel and fullModel: context size in tokens, the budget for prompt, memory and conversation history. Omitted = the server detects it from the provider (8192 if it cannot).
+             * @example 8192
+             */
+            contextTokens?: number;
+            /**
+             * @description Only for text-to-speech: id of an uploaded voice (`/voices`). The server sends its recording
+             *     and reference text with every speech request (voice cloning). Use either `voice` or this.
+             */
+            customVoiceId?: string;
+        };
+        Voice: {
+            id: string;
+            name: string;
+            /** @description Words spoken in the clip; empty if transcription failed */
+            referenceText: string;
+            durationMs: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VoicePatch: {
+            name?: string;
+            referenceText?: string;
         };
         Room: {
             id: string;
@@ -514,6 +609,22 @@ export interface components {
             assistantName: string;
             /** @example Master */
             formOfAddress: string;
+            /**
+             * @description Answer language as an ISO 639-1 code (e.g. de, en); null = answer in the language the user speaks. A set language also applies to Home Assistant's intents and the filler phrases.
+             * @example de
+             */
+            language: string | null;
+            /**
+             * @description Size limit of the memory files, sent to the full model in every turn: small = USER.md 1375 and MEMORY.md 2200 bytes, medium = twice, large = four times. Lowering it deletes nothing: a larger file stays and can only shrink until it fits.
+             * @example small
+             * @enum {string}
+             */
+            memorySize: "small" | "medium" | "large";
+            /**
+             * @description A conversation with a device ends after this many minutes of silence; the next turn starts a new one. Within a conversation the full model sees the earlier exchanges.
+             * @example 15
+             */
+            sessionIdleMinutes: number;
             models: components["schemas"]["ModelSettings"];
             homeAssistant: {
                 /** Format: uri */
@@ -533,12 +644,33 @@ export interface components {
             textToSpeech?: components["schemas"]["ModelRef"] | null;
             /** @description Small LLM for short commands */
             fastModel?: components["schemas"]["ModelRef"] | null;
+            /**
+             * @description When the fast model replies with plain text instead of calling a tool: true = speak it (quick small talk), false = hand the text to the full model (safer with weak small models).
+             * @default false
+             */
+            fastModelAnswers?: boolean;
             /** @description LLM for questions and conversation */
             fullModel?: components["schemas"]["ModelRef"] | null;
         };
         SettingsPatch: {
             assistantName?: string;
             formOfAddress?: string;
+            /**
+             * @description Answer language as an ISO 639-1 code (e.g. de, en); null = answer in the language the user speaks. A set language also applies to Home Assistant's intents and the filler phrases.
+             * @example de
+             */
+            language?: string | null;
+            /**
+             * @description Size limit of the memory files, sent to the full model in every turn: small = USER.md 1375 and MEMORY.md 2200 bytes, medium = twice, large = four times. Lowering it deletes nothing: a larger file stays and can only shrink until it fits.
+             * @example small
+             * @enum {string}
+             */
+            memorySize?: "small" | "medium" | "large";
+            /**
+             * @description A conversation with a device ends after this many minutes of silence; the next turn starts a new one. Within a conversation the full model sees the earlier exchanges.
+             * @example 15
+             */
+            sessionIdleMinutes?: number;
             models?: components["schemas"]["ModelSettings"];
             homeAssistant?: {
                 /** Format: uri */
@@ -561,7 +693,9 @@ export interface components {
             /** @enum {string} */
             file: "user" | "memory";
             content: string;
+            /** @description Can exceed limitBytes after the owner lowered memorySize */
             sizeBytes: number;
+            /** @description From Settings.memorySize */
             limitBytes: number;
         };
         Turn: {
@@ -1397,6 +1531,9 @@ export interface operations {
                      * @example {
                      *       "assistantName": "Alfred",
                      *       "formOfAddress": "Master",
+                     *       "language": null,
+                     *       "memorySize": "small",
+                     *       "sessionIdleMinutes": 15,
                      *       "models": {
                      *         "speechToText": {
                      *           "providerId": "prov_speaches",
@@ -1409,8 +1546,10 @@ export interface operations {
                      *         },
                      *         "fastModel": {
                      *           "providerId": "prov_ollama",
-                     *           "model": "llama3.2:3b"
+                     *           "model": "llama3.2:3b",
+                     *           "contextTokens": 4096
                      *         },
+                     *         "fastModelAnswers": true,
                      *         "fullModel": {
                      *           "providerId": "prov_anthropic",
                      *           "model": "claude-sonnet-4-5"
@@ -1456,6 +1595,9 @@ export interface operations {
                      * @example {
                      *       "assistantName": "Alfred",
                      *       "formOfAddress": "Sir",
+                     *       "language": "de",
+                     *       "memorySize": "medium",
+                     *       "sessionIdleMinutes": 30,
                      *       "models": {
                      *         "speechToText": {
                      *           "providerId": "prov_speaches",
@@ -1470,6 +1612,7 @@ export interface operations {
                      *           "providerId": "prov_ollama",
                      *           "model": "llama3.2:3b"
                      *         },
+                     *         "fastModelAnswers": false,
                      *         "fullModel": null
                      *       },
                      *       "homeAssistant": {
@@ -1567,13 +1710,14 @@ export interface operations {
                      *       "file": "user",
                      *       "content": "# Bruce\n\n- Prefers to be called Master.\n- Wakes up at 6:30 on weekdays.\n- Drinks his coffee black.\n",
                      *       "sizeBytes": 99,
-                     *       "limitBytes": 16384
+                     *       "limitBytes": 1375
                      *     }
                      */
                     "application/json": components["schemas"]["MemoryFile"];
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     putMemoryFile: {
@@ -1605,14 +1749,16 @@ export interface operations {
                      *       "file": "memory",
                      *       "content": "# Memory\n\n- 2026-12-06: Car is due for service in January.\n- Alfred reminds Bruce to water the plants on Sundays.\n",
                      *       "sizeBytes": 114,
-                     *       "limitBytes": 16384
+                     *       "limitBytes": 2200
                      *     }
                      */
                     "application/json": components["schemas"]["MemoryFile"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description Content exceeds the size limit; nothing was changed */
+            404: components["responses"]["NotFound"];
+            /** @description Content exceeds the size limit and is larger than the stored file (a file over a lowered limit may still shrink); nothing was changed */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -1621,7 +1767,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "too_large",
-                     *       "message": "MEMORY.md would be 17020 bytes; the limit is 16384. Nothing was saved."
+                     *       "message": "MEMORY.md would be 2310 bytes; the limit is 2200. Nothing was saved."
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
@@ -1717,6 +1863,7 @@ export interface operations {
                     "application/json": components["schemas"]["Turn"][];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
         };
     };
@@ -1752,6 +1899,202 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listVoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom voices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": "voice_k3j9q2m8x1pa",
+                     *         "name": "Butler",
+                     *         "referenceText": "Good evening, sir. Dinner is served in the east wing.",
+                     *         "durationMs": 12400,
+                     *         "createdAt": "2026-12-13T18:02:11Z"
+                     *       },
+                     *       {
+                     *         "id": "voice_p7w2c5n0d4rt",
+                     *         "name": "Grandma",
+                     *         "referenceText": "Hello my dear, have you eaten enough today?",
+                     *         "durationMs": 21050,
+                     *         "createdAt": "2026-12-13T18:10:47Z"
+                     *       }
+                     *     ]
+                     */
+                    "application/json": components["schemas"]["Voice"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    uploadVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    name: string;
+                    /** @description WAV, MP3, OGG, FLAC, M4A or WebM */
+                    audio: string;
+                    /** @description Words spoken in the clip */
+                    referenceText?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "voice_k3j9q2m8x1pa",
+                     *       "name": "Butler",
+                     *       "referenceText": "Good evening, sir. Dinner is served in the east wing.",
+                     *       "durationMs": 12400,
+                     *       "createdAt": "2026-12-13T18:02:11Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Voice"];
+                };
+            };
+            /** @description Invalid input (name, unreadable audio, or not 5–30 s long); nothing was stored */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "invalid_input",
+                     *       "message": "Some fields are invalid.",
+                     *       "fields": {
+                     *         "audio": "Must be 5 to 30 seconds long; this clip is 41.2 s."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Upload larger than 10 MB; nothing was stored */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "too_large",
+                     *       "message": "The file is 14.3 MB; the limit is 10 MB."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoicePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated voice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "voice_k3j9q2m8x1pa",
+                     *       "name": "Butler (evening)",
+                     *       "referenceText": "Good evening, sir. Dinner is served in the east wing.",
+                     *       "durationMs": 12400,
+                     *       "createdAt": "2026-12-13T18:02:11Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Voice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getVoiceAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recording */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }
