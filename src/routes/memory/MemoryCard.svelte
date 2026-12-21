@@ -74,6 +74,12 @@
 </section>
 
 <style>
+	/* start: cards share a row height, so a grid would spread the extra height between its rows. */
+	section,
+	form {
+		align-content: start;
+	}
+
 	section {
 		display: grid;
 		gap: 12px;
