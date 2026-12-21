@@ -6,6 +6,7 @@ type Room = components['schemas']['Room'];
 type Device = components['schemas']['Device'];
 type PairingCode = components['schemas']['PairingCode'];
 type Settings = components['schemas']['Settings'];
+type Turn = components['schemas']['Turn'];
 
 // Typed against the contract: wrong paths, params or response bodies fail the type check.
 export const http = createOpenApiHttp<paths>({ baseUrl: '/api/v1' });
@@ -22,6 +23,7 @@ export type MockState = {
 	pairingCode: PairingCode | null;
 	settings: Settings;
 	memory: { user: string; memory: string };
+	turns: Turn[]; // newest first
 	// Stored conversations; DELETE /sessions sets it to 0.
 	conversations: number;
 };
@@ -56,6 +58,34 @@ const SEED_PROVIDERS: Provider[] = [
 		kind: 'openai-compatible',
 		baseUrl: 'http://gpu-box.invalid:8000/v1',
 		hasApiKey: false
+	}
+];
+
+// The contract examples plus a fast-model turn, newest first.
+const SEED_TURNS: Turn[] = [
+	{
+		id: 'turn_0042',
+		deviceId: 'dev_desktop',
+		startedAt: '2026-12-08T19:40:12Z',
+		path: 'full-model',
+		transcript: 'How long do I boil an egg for a soft yolk?',
+		timingsMs: { speechToText: 230, firstToken: 610, firstAudio: 940, total: 4120 }
+	},
+	{
+		id: 'turn_0041',
+		deviceId: 'dev_kitchen',
+		startedAt: '2026-12-08T18:05:47Z',
+		path: 'home-assistant-intent',
+		transcript: 'Turn on the kitchen lights',
+		timingsMs: { speechToText: 210, total: 480 }
+	},
+	{
+		id: 'turn_0040',
+		deviceId: 'dev_phone',
+		startedAt: '2026-12-08T07:12:03Z',
+		path: 'fast-model',
+		transcript: 'Good morning',
+		timingsMs: { speechToText: 190, firstToken: 260, firstAudio: 450, total: 1310 }
 	}
 ];
 
@@ -147,7 +177,8 @@ export function resetMock(state: Partial<MockState> = {}) {
 			pairingCode: null,
 			settings: structuredClone(SEED_SETTINGS),
 			memory: { ...SEED_MEMORY },
-			conversations: 3
+			conversations: 3,
+			turns: structuredClone(SEED_TURNS)
 		},
 		state
 	);
@@ -584,7 +615,14 @@ export const handlers = [
 	http.delete('/sessions', ({ response }) => {
 		if (!mock.loggedIn) return response(401).json(notLoggedIn);
 		mock.conversations = 0;
+		mock.turns = []; // the contract: deleting conversations also deletes the voice turns
 		return response(204).empty();
+	}),
+
+	http.get('/turns', ({ query, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const limit = Number(query.get('limit') ?? 50);
+		return response(200).json(mock.turns.slice(0, limit));
 	}),
 
 	http.post('/settings/home-assistant/test', ({ response }) =>

@@ -102,5 +102,6 @@ describe('delete conversations', () => {
 		await fireEvent.click(dialog.getByRole('button', { name: 'Delete' }));
 		expect(await screen.findByText('Conversations deleted.')).toBeInTheDocument();
 		expect(mock.conversations).toBe(0);
+		expect(mock.turns).toEqual([]);
 	});
 });
