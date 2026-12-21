@@ -7,6 +7,7 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import AssistantSection from './AssistantSection.svelte';
 	import HomeAssistantSection from './HomeAssistantSection.svelte';
+	import MemorySection from './MemorySection.svelte';
 	import ModelsSection from './ModelsSection.svelte';
 	import SearchSection from './SearchSection.svelte';
 
@@ -14,6 +15,7 @@
 
 	const TABS = [
 		{ id: 'assistant', label: 'Assistant' },
+		{ id: 'memory', label: 'Memory & conversation' },
 		{ id: 'models', label: 'Models' },
 		{ id: 'home-assistant', label: 'Home Assistant' },
 		{ id: 'web-search', label: 'Web search' }
@@ -110,6 +112,8 @@
 		<div role="tabpanel" id="panel-{t.id}" aria-labelledby="tab-{t.id}" hidden={tab !== t.id}>
 			{#if t.id === 'assistant'}
 				<AssistantSection {settings} onsaved={saved} />
+			{:else if t.id === 'memory'}
+				<MemorySection {settings} onsaved={saved} />
 			{:else if t.id === 'models'}
 				<ModelsSection {settings} {providers} onsaved={saved} />
 			{:else if t.id === 'home-assistant'}

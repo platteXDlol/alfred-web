@@ -32,17 +32,31 @@
 		}
 	];
 
+	// Only the language models have a context size.
+	const LLMS = ROLES.filter(({ role }) => role === 'fastModel' || role === 'fullModel');
+
 	// Empty strings mean "not set"; the form works with plain strings, the API with ModelRef | null.
-	type Choice = { providerId: string; model: string; voice: string };
+	type Choice = { providerId: string; model: string; voice: string; contextTokens: string };
 	const toChoice = (ref?: ModelRef | null): Choice => ({
 		providerId: ref?.providerId ?? '',
 		model: ref?.model ?? '',
-		voice: ref?.voice ?? ''
+		voice: ref?.voice ?? '',
+		contextTokens: String(ref?.contextTokens ?? '')
 	});
-	const toRef = ({ providerId, model, voice }: Choice): ModelRef | null =>
-		providerId ? { providerId, model: model.trim(), ...(voice && { voice }) } : null;
+	const toRef = ({ providerId, model, voice, contextTokens }: Choice): ModelRef | null =>
+		providerId
+			? {
+					providerId,
+					model: model.trim(),
+					...(voice && { voice }),
+					...(contextTokens.trim() && { contextTokens: Number(contextTokens.trim()) })
+				}
+			: null;
 	const same = (a: ModelRef | null, b?: ModelRef | null) =>
-		a?.providerId === b?.providerId && a?.model === b?.model && a?.voice === b?.voice;
+		a?.providerId === b?.providerId &&
+		a?.model === b?.model &&
+		a?.voice === b?.voice &&
+		a?.contextTokens === b?.contextTokens;
 
 	// Created once after loading; later saves keep these values, so copying once is intended.
 	let choices = $state(
@@ -53,8 +67,10 @@
 				) as Record<Role, Choice>
 		)
 	);
+	let fastModelAnswers = $state(untrack(() => settings.models.fastModelAnswers ?? false));
 	const dirty = $derived(
-		ROLES.some(({ role }) => !same(toRef(choices[role]), settings.models[role]))
+		fastModelAnswers !== (settings.models.fastModelAnswers ?? false) ||
+			ROLES.some(({ role }) => !same(toRef(choices[role]), settings.models[role]))
 	);
 
 	// The contract has no model list: a provider test discovers models and voices, once per visit.
@@ -72,7 +88,7 @@
 	untrack(() => Object.values(choices).forEach((c) => void discover(c.providerId)));
 
 	function pickProvider(role: Role, providerId: string) {
-		choices[role] = { providerId, model: '', voice: '' };
+		choices[role] = { providerId, model: '', voice: '', contextTokens: '' };
 		void discover(providerId);
 	}
 
@@ -86,14 +102,28 @@
 		...[...new Set([...items, current].filter(Boolean))].map((v) => ({ value: v, label: v }))
 	];
 
-	const validate = () =>
-		Object.fromEntries(
+	const validContext = (value: string) =>
+		!value || (/^\d+$/.test(value) && Number(value) >= 512 && Number(value) <= 2_000_000);
+	const validate = () => ({
+		...Object.fromEntries(
 			ROLES.filter(({ role }) => choices[role].providerId && !choices[role].model.trim()).map(
 				({ role }) => [`models.${role}`, 'Choose a model.']
 			)
-		);
+		),
+		...Object.fromEntries(
+			LLMS.filter(({ role }) => !validContext(choices[role].contextTokens.trim())).map(
+				({ role }) => [
+					`models.${role}.contextTokens`,
+					'The context size must be 512 to 2000000 tokens, or empty to detect it.'
+				]
+			)
+		)
+	});
 	const body = () => ({
-		models: Object.fromEntries(ROLES.map(({ role }) => [role, toRef(choices[role])]))
+		models: {
+			...Object.fromEntries(ROLES.map(({ role }) => [role, toRef(choices[role])])),
+			fastModelAnswers
+		}
 	});
 </script>
 
@@ -175,8 +205,37 @@
 						{/if}
 					</div>
 				</div>
+				{#if role === 'fastModel'}
+					<div class="answers">
+						<label class="check">
+							<input
+								type="checkbox"
+								bind:checked={fastModelAnswers}
+								aria-describedby="{id}-answers-help"
+							/>Fast model may answer small talk itself
+						</label>
+						<span class="help" id="{id}-answers-help">
+							Quicker replies to “hello” or “thanks”. Off: every reply that is not a command goes to
+							the full model, which is safer with weak small models.
+						</span>
+					</div>
+				{/if}
 			{/each}
 		</div>
+		<details class="advanced">
+			<summary>Advanced</summary>
+			{#each LLMS.filter(({ role }) => choices[role].providerId) as { role, label } (role)}
+				<Field
+					label="{label} context size"
+					bind:value={choices[role].contextTokens}
+					error={errors[`models.${role}.contextTokens`]}
+					help="Tokens the model can read at once: the budget for prompt, memory and conversation. Empty: Alfred asks the provider, or uses 8192 if it cannot."
+					inputmode="numeric"
+				/>
+			{:else}
+				<p class="muted">Choose a fast or full model first.</p>
+			{/each}
+		</details>
 	{/snippet}
 </SettingsForm>
 
@@ -220,6 +279,43 @@
 
 	.cell:empty {
 		display: none;
+	}
+
+	.advanced {
+		display: grid;
+		gap: 12px;
+		margin-top: 16px;
+	}
+
+	.advanced summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+
+	.answers {
+		display: grid;
+		gap: 2px;
+	}
+
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: fit-content;
+		min-height: 32px;
+	}
+
+	.check input {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: var(--accent);
+	}
+
+	@media (pointer: coarse) {
+		.check {
+			min-height: 44px;
+		}
 	}
 
 	/* Wide screens: one row per job, column titles replace the per-field labels. */

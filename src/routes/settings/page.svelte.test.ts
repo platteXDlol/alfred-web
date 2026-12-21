@@ -24,6 +24,7 @@ describe('tabs', () => {
 		const tabs = await screen.findAllByRole('tab');
 		expect(tabs.map((t) => t.textContent?.trim())).toEqual([
 			'Assistant',
+			'Memory & conversation',
 			'Models',
 			'Home Assistant',
 			'Web search'
@@ -31,8 +32,8 @@ describe('tabs', () => {
 		expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
 		expect(screen.getByRole('tabpanel', { name: 'Assistant' })).toBeInTheDocument();
 		expect(screen.queryByRole('tabpanel', { name: 'Models' })).not.toBeInTheDocument();
-		await fireEvent.click(tabs[1]);
-		expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+		await fireEvent.click(tabs[2]);
+		expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
 		expect(screen.getByRole('tabpanel', { name: 'Models' })).toBeInTheDocument();
 		expect(screen.queryByRole('tabpanel', { name: 'Assistant' })).not.toBeInTheDocument();
 	});
@@ -40,18 +41,18 @@ describe('tabs', () => {
 	it('moves between tabs with the arrow keys, Home and End', async () => {
 		render(Page);
 		const tabs = await screen.findAllByRole('tab');
-		expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+		expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1]);
 		tabs[0].focus();
 		await fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
 		expect(tabs[1]).toHaveFocus();
 		expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
 		await fireEvent.keyDown(tabs[1], { key: 'End' });
-		expect(tabs[3]).toHaveFocus();
-		await fireEvent.keyDown(tabs[3], { key: 'ArrowRight' });
+		expect(tabs[4]).toHaveFocus();
+		await fireEvent.keyDown(tabs[4], { key: 'ArrowRight' });
 		expect(tabs[0]).toHaveFocus();
 		await fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
-		expect(tabs[3]).toHaveFocus();
-		await fireEvent.keyDown(tabs[3], { key: 'Home' });
+		expect(tabs[4]).toHaveFocus();
+		await fireEvent.keyDown(tabs[4], { key: 'Home' });
 		expect(tabs[0]).toHaveFocus();
 	});
 
@@ -156,6 +157,92 @@ describe('models', () => {
 				model: 'whisper-large'
 			})
 		);
+	});
+});
+
+describe('fast model answers', () => {
+	it('shows the saved choice and saves a change with the models', async () => {
+		render(Page);
+		const s = await section('Models');
+		const box = s.getByRole('checkbox', { name: /Fast model may answer small talk itself/ });
+		expect(box).toBeChecked();
+		expect(box).toHaveAccessibleDescription(/full model/);
+		await fireEvent.click(box);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save Models' }));
+		await waitFor(() => expect(mock.settings.models.fastModelAnswers).toBe(false));
+		expect(mock.settings.models.fastModel?.model).toBe('llama3.2:3b');
+	});
+});
+
+describe('context size', () => {
+	const save = () => screen.getByRole('button', { name: 'Save Models' });
+
+	it('shows, changes and clears the context size per language model', async () => {
+		render(Page);
+		const s = await section('Models');
+		const fast = s.getByLabelText('Fast model context size');
+		const full = s.getByLabelText('Full model context size');
+		expect(fast).toHaveValue('4096');
+		expect(full).toHaveValue('');
+		expect(full).toHaveAccessibleDescription(/Empty: Alfred asks the provider/);
+		await type(fast, '');
+		await type(full, '16000');
+		await fireEvent.click(save());
+		await waitFor(() => expect(mock.settings.models.fullModel?.contextTokens).toBe(16000));
+		expect(mock.settings.models.fastModel).toEqual({
+			providerId: 'prov_ollama',
+			model: 'llama3.2:3b'
+		});
+	});
+
+	it('keeps the context size when saving other model changes', async () => {
+		render(Page);
+		const s = await section('Models');
+		await fireEvent.click(s.getByRole('checkbox', { name: /small talk/ }));
+		await fireEvent.click(save());
+		await waitFor(() => expect(mock.settings.models.fastModelAnswers).toBe(false));
+		expect(mock.settings.models.fastModel?.contextTokens).toBe(4096);
+	});
+
+	it('checks the range before saving', async () => {
+		render(Page);
+		const s = await section('Models');
+		await type(s.getByLabelText('Fast model context size'), '100');
+		await fireEvent.click(save());
+		expect(s.getByLabelText('Fast model context size')).toHaveAccessibleDescription(
+			/512 to 2000000/
+		);
+		expect(mock.settings.models.fastModel?.contextTokens).toBe(4096);
+	});
+});
+
+describe('memory and conversation', () => {
+	const save = () => screen.getByRole('button', { name: 'Save Memory & conversation' });
+
+	it('shows and saves the memory size and the conversation window', async () => {
+		render(Page);
+		const s = await section('Memory & conversation');
+		const size = s.getByLabelText('Memory size');
+		const window = s.getByLabelText('Conversation window (minutes)');
+		expect(size).toHaveValue('small');
+		expect(size).toHaveAccessibleDescription(/deletes nothing/);
+		expect(window).toHaveValue('15');
+		await choose(size, 'medium');
+		await type(window, '30');
+		await fireEvent.click(save());
+		await waitFor(() => expect(mock.settings.memorySize).toBe('medium'));
+		expect(mock.settings.sessionIdleMinutes).toBe(30);
+	});
+
+	it.each(['0', '121', '1.5', ''])('rejects %j minutes before saving', async (value) => {
+		render(Page);
+		const s = await section('Memory & conversation');
+		await type(s.getByLabelText('Conversation window (minutes)'), value);
+		await fireEvent.click(save());
+		expect(s.getByLabelText('Conversation window (minutes)')).toHaveAccessibleDescription(
+			/1 to 120/
+		);
+		expect(mock.settings.sessionIdleMinutes).toBe(15);
 	});
 });
 
@@ -291,6 +378,27 @@ describe('assistant', () => {
 		expect(await s.findByText('Saved')).toBeInTheDocument();
 		expect(mock.settings.formOfAddress).toBe('Sir');
 		expect(save).toBeDisabled();
+	});
+
+	it('chooses the answer language and back to automatic', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const language = s.getByLabelText('Answer language');
+		expect(language).toHaveValue('');
+		expect(language).toHaveAccessibleDescription(/language you speak/);
+		await choose(language, 'de');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.language).toBe('de'));
+		await choose(language, '');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.language).toBeNull());
+	});
+
+	it('keeps a language that is not in the list', async () => {
+		mock.settings.language = 'nl';
+		render(Page);
+		const s = await section('Assistant');
+		expect(s.getByLabelText('Answer language')).toHaveValue('nl');
 	});
 
 	it('shows server errors at the field', async () => {
