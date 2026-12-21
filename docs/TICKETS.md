@@ -102,3 +102,22 @@ custom voices appear for every TTS model (the contract has no voice-cloning flag
 
 - Given a too short or too long clip, then the upload shows the server's field error and the list is unchanged.
   Deps: W7, protocol P6.
+
+## M1b (planned 2026-12-21)
+
+**W15 Personality** – `feat/personality`
+Settings → Assistant: "Personality" choice Butler / Friendly / Brief / Custom, with a text field
+(max 2000 characters) only for Custom and a short description per preset.
+Deps: contract v0.7.0 (P15).
+
+**W16 Weather location** – `feat/weather-location`
+Settings → Assistant: "Location for the weather" (place name; after saving shows the found place and
+country; empty clears it). Help: Home Assistant's weather is used first; Open-Meteo gets only the
+coordinates.
+Deps: contract v0.7.0 (P15).
+
+**W17 Flashcards page** – `feat/flashcards`
+New page "Flashcards" in the menu: decks (name, cards, due today), create/rename/delete (confirmation),
+cards per deck (front/back, add, edit, delete), CSV import (file; result or line errors), hint
+"Say: Quiz me on <deck>".
+Deps: contract v0.8.0 (P16).
