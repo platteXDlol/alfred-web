@@ -11,7 +11,6 @@
 	type Props = { pathname: string; variant: 'rail' | 'drawer'; onnavigate?: () => void };
 	let { pathname, variant, onnavigate }: Props = $props();
 
-	// Pages without a route are not built yet (ticket W9); add the route when a page lands.
 	const items = [
 		{ label: 'Home', route: '/' as const, icon: House },
 		{ label: 'Talk', route: '/talk' as const, icon: Mic },
@@ -19,7 +18,7 @@
 		{ label: 'Devices', route: '/devices' as const, icon: Speaker },
 		{ label: 'Settings', route: '/settings' as const, icon: Settings },
 		{ label: 'Memory', route: '/memory' as const, icon: BookOpen },
-		{ label: 'Timings', icon: Clock }
+		{ label: 'Timings', route: '/timings' as const, icon: Clock }
 	];
 </script>
 
@@ -27,19 +26,13 @@
 	<ul>
 		{#each items as { label, route, icon: Icon } (label)}
 			<li>
-				{#if route}
-					<a
-						href={resolve(route)}
-						aria-current={pathname === resolve(route) ? 'page' : undefined}
-						onclick={onnavigate}
-					>
-						<Icon size={18} aria-hidden="true" />{label}
-					</a>
-				{:else}
-					<span role="link" aria-disabled="true" title="Coming soon">
-						<Icon size={18} aria-hidden="true" />{label}
-					</span>
-				{/if}
+				<a
+					href={resolve(route)}
+					aria-current={pathname === resolve(route) ? 'page' : undefined}
+					onclick={onnavigate}
+				>
+					<Icon size={18} aria-hidden="true" />{label}
+				</a>
 			</li>
 		{/each}
 	</ul>
@@ -55,8 +48,7 @@
 		list-style: none;
 	}
 
-	a,
-	span {
+	a {
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -82,15 +74,8 @@
 		color: var(--accent);
 	}
 
-	/* Not built yet: inactive controls are exempt from contrast rules, but stay readable. */
-	span {
-		opacity: 0.6;
-		cursor: default;
-	}
-
 	/* Rail: icon above a short label. */
-	.rail a,
-	.rail span {
+	.rail a {
 		flex-direction: column;
 		gap: 3px;
 		padding: 8px 2px;

@@ -53,15 +53,11 @@ describe('app shell', () => {
 		expect(link).toHaveAttribute('aria-current', 'page');
 	});
 
-	it('lists pages that are not built yet as unavailable, not as working links', () => {
+	it('links the memory and timings pages', () => {
 		renderShell();
 		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
-		for (const name of ['Timings']) {
-			const item = within(rail).getByRole('link', { name });
-			expect(item).toHaveAttribute('aria-disabled', 'true');
-			expect(item).not.toHaveAttribute('href');
-		}
 		expect(within(rail).getByRole('link', { name: 'Memory' })).toHaveAttribute('href', '/memory');
+		expect(within(rail).getByRole('link', { name: 'Timings' })).toHaveAttribute('href', '/timings');
 	});
 
 	it('opens the menu drawer and closes it again', async () => {
