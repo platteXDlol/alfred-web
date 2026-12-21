@@ -56,11 +56,12 @@ describe('app shell', () => {
 	it('lists pages that are not built yet as unavailable, not as working links', () => {
 		renderShell();
 		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
-		for (const name of ['Memory', 'Timings']) {
+		for (const name of ['Timings']) {
 			const item = within(rail).getByRole('link', { name });
 			expect(item).toHaveAttribute('aria-disabled', 'true');
 			expect(item).not.toHaveAttribute('href');
 		}
+		expect(within(rail).getByRole('link', { name: 'Memory' })).toHaveAttribute('href', '/memory');
 	});
 
 	it('opens the menu drawer and closes it again', async () => {
