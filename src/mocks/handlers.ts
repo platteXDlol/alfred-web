@@ -472,6 +472,8 @@ export const handlers = [
 			assistantName,
 			formOfAddress,
 			language,
+			memorySize,
+			sessionIdleMinutes,
 			models = {},
 			homeAssistant,
 			search
@@ -491,6 +493,15 @@ export const handlers = [
 				language && !/^[a-z]{2}$/.test(language)
 					? "Use a two-letter language code like de or en, or null for the user's language."
 					: undefined,
+			sessionIdleMinutes:
+				sessionIdleMinutes !== undefined &&
+				!(
+					Number.isInteger(sessionIdleMinutes) &&
+					sessionIdleMinutes >= 1 &&
+					sessionIdleMinutes <= 120
+				)
+					? 'Must be a whole number of minutes from 1 to 120.'
+					: undefined,
 			'homeAssistant.url': checkUrl(homeAssistant?.url),
 			'search.url': checkUrl(search?.url),
 			...Object.fromEntries(
@@ -507,6 +518,8 @@ export const handlers = [
 		if (name !== undefined) s.assistantName = name;
 		if (formOfAddress !== undefined) s.formOfAddress = formOfAddress.trim();
 		if (language !== undefined) s.language = language;
+		if (memorySize !== undefined) s.memorySize = memorySize;
+		if (sessionIdleMinutes !== undefined) s.sessionIdleMinutes = sessionIdleMinutes;
 		Object.assign(s.models, models);
 		// Secrets: absent keeps them; null or "" removes them.
 		if (homeAssistant?.url !== undefined) s.homeAssistant.url = homeAssistant.url;
