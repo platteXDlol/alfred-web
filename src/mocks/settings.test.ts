@@ -18,10 +18,22 @@ describe('settings mocks', () => {
 		expect(JSON.stringify(data)).not.toMatch(/"(token|apiKey)"/);
 	});
 
-	it('has every field the contract requires (v0.6.0)', async () => {
+	it('has every field the contract requires (v0.7.0)', async () => {
 		const { data } = await api.GET('/settings');
 		expect(data).toMatchObject({ language: null, memorySize: 'small', sessionIdleMinutes: 15 });
+		expect(data?.personality).toEqual({ preset: 'butler', customText: '' });
+		expect(data?.weatherLocation).toMatchObject({ name: 'Zürich' });
 		expect(typeof data?.models.fastModelAnswers).toBe('boolean');
+	});
+
+	it('needs a text for the custom personality and keeps it for the other presets', async () => {
+		const empty = await patch({ personality: { preset: 'custom', customText: ' ' } });
+		expect(empty.response.status).toBe(400);
+		expect(empty.error?.fields).toHaveProperty(['personality.customText']);
+		expect((await patch({ personality: { preset: 'custom' } })).response.status).toBe(400);
+		await patch({ personality: { preset: 'custom', customText: ' A pirate. ' } });
+		const { data } = await patch({ personality: { preset: 'brief' } });
+		expect(data?.personality).toEqual({ preset: 'brief', customText: 'A pirate.' });
 	});
 
 	it('changes only the fields sent and trims the name', async () => {

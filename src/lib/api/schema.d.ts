@@ -625,6 +625,9 @@ export interface components {
              * @example 15
              */
             sessionIdleMinutes: number;
+            personality: components["schemas"]["Personality"];
+            /** @description Where the weather is for when Home Assistant does not answer it (Open-Meteo; only the coordinates leave the house). null = not set. */
+            weatherLocation: components["schemas"]["WeatherLocation"] | null;
             models: components["schemas"]["ModelSettings"];
             homeAssistant: {
                 /** Format: uri */
@@ -638,6 +641,35 @@ export interface components {
                 url: string | null;
                 hasApiKey: boolean;
             };
+        };
+        Personality: {
+            /**
+             * @description Alfred's character: butler (calm, formal, dry wit), friendly (warm, casual), brief (as short as possible) or custom (customText). It only replaces the character description; the rules for spoken answers, tools and the answer language stay.
+             * @default butler
+             * @enum {string}
+             */
+            preset: "butler" | "friendly" | "brief" | "custom";
+            /**
+             * @description Own character description, used when preset is custom; kept when another preset is chosen.
+             * @example A cheerful pirate who still answers precisely.
+             */
+            customText: string;
+        };
+        PersonalityPatch: {
+            /** @enum {string} */
+            preset?: "butler" | "friendly" | "brief" | "custom";
+            /** @description Absent keeps the stored text. Choosing custom needs a non-empty text (sent or stored), otherwise 400 with a field error at `personality.customText`. */
+            customText?: string;
+        };
+        WeatherLocation: {
+            /** @example Zürich */
+            name: string;
+            /** @example Switzerland */
+            country: string;
+            /** @example 47.36667 */
+            latitude: number;
+            /** @example 8.55 */
+            longitude: number;
         };
         ModelSettings: {
             speechToText?: components["schemas"]["ModelRef"] | null;
@@ -671,6 +703,12 @@ export interface components {
              * @example 15
              */
             sessionIdleMinutes?: number;
+            personality?: components["schemas"]["PersonalityPatch"];
+            /**
+             * @description A place name; the server looks it up (Open-Meteo geocoding) and stores the first match. No match = 400 with a field error at `weatherLocation`. null clears the location.
+             * @example Zürich
+             */
+            weatherLocation?: string | null;
             models?: components["schemas"]["ModelSettings"];
             homeAssistant?: {
                 /** Format: uri */
@@ -1534,6 +1572,16 @@ export interface operations {
                      *       "language": null,
                      *       "memorySize": "small",
                      *       "sessionIdleMinutes": 15,
+                     *       "personality": {
+                     *         "preset": "butler",
+                     *         "customText": ""
+                     *       },
+                     *       "weatherLocation": {
+                     *         "name": "Zürich",
+                     *         "country": "Switzerland",
+                     *         "latitude": 47.36667,
+                     *         "longitude": 8.55
+                     *       },
                      *       "models": {
                      *         "speechToText": {
                      *           "providerId": "prov_speaches",
@@ -1598,6 +1646,16 @@ export interface operations {
                      *       "language": "de",
                      *       "memorySize": "medium",
                      *       "sessionIdleMinutes": 30,
+                     *       "personality": {
+                     *         "preset": "custom",
+                     *         "customText": "A cheerful pirate who still answers precisely."
+                     *       },
+                     *       "weatherLocation": {
+                     *         "name": "Berlin",
+                     *         "country": "Germany",
+                     *         "latitude": 52.52437,
+                     *         "longitude": 13.41053
+                     *       },
                      *       "models": {
                      *         "speechToText": {
                      *           "providerId": "prov_speaches",

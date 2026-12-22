@@ -193,6 +193,8 @@ const SEED_SETTINGS: Settings = {
 	language: null,
 	memorySize: 'small',
 	sessionIdleMinutes: 15,
+	personality: { preset: 'butler', customText: '' },
+	weatherLocation: { name: 'Zürich', country: 'Switzerland', latitude: 47.36667, longitude: 8.55 },
 	models: {
 		speechToText: { providerId: 'prov_speaches', model: 'Systran/faster-whisper-small.en' },
 		textToSpeech: {
@@ -574,11 +576,17 @@ export const handlers = [
 			language,
 			memorySize,
 			sessionIdleMinutes,
+			personality,
 			models = {},
 			homeAssistant,
 			search
 		} = await request.json();
 		const name = assistantName?.trim();
+		// Like the server: custom needs a text, sent or stored.
+		const nextPersonality = {
+			preset: personality?.preset ?? mock.settings.personality.preset,
+			customText: personality?.customText?.trim() ?? mock.settings.personality.customText
+		};
 		const checkUrl = (url?: string | null) => (url ? checkBaseUrl(url) : undefined);
 		const fields = withoutUndefined({
 			assistantName:
@@ -602,6 +610,10 @@ export const handlers = [
 				)
 					? 'Must be a whole number of minutes from 1 to 120.'
 					: undefined,
+			'personality.customText':
+				personality && nextPersonality.preset === 'custom' && !nextPersonality.customText
+					? 'Write a character description for the custom personality.'
+					: undefined,
 			'homeAssistant.url': checkUrl(homeAssistant?.url),
 			'search.url': checkUrl(search?.url),
 			...Object.fromEntries(
@@ -624,6 +636,7 @@ export const handlers = [
 		if (language !== undefined) s.language = language;
 		if (memorySize !== undefined) s.memorySize = memorySize;
 		if (sessionIdleMinutes !== undefined) s.sessionIdleMinutes = sessionIdleMinutes;
+		if (personality) s.personality = nextPersonality;
 		Object.assign(s.models, models);
 		// Secrets: absent keeps them; null or "" removes them.
 		if (homeAssistant?.url !== undefined) s.homeAssistant.url = homeAssistant.url;

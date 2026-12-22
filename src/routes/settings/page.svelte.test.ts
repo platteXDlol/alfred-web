@@ -394,6 +394,44 @@ describe('assistant', () => {
 		await waitFor(() => expect(mock.settings.language).toBeNull());
 	});
 
+	it('describes the chosen personality and asks for a text only for custom', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const personality = s.getByLabelText('Personality');
+		expect(personality).toHaveValue('butler');
+		expect(personality).toHaveAccessibleDescription(/classic english butler/i);
+		expect(s.queryByLabelText('Own personality')).not.toBeInTheDocument();
+		await choose(personality, 'friendly');
+		expect(personality).toHaveAccessibleDescription(/warm/i);
+		await choose(personality, 'custom');
+		const text = s.getByLabelText('Own personality');
+		expect(text.tagName).toBe('TEXTAREA');
+		expect(text).toHaveAttribute('maxlength', '2000');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		expect(text).toHaveAttribute('aria-invalid', 'true');
+		expect(mock.settings.personality.preset).toBe('butler');
+		await type(text, 'A cheerful pirate.');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() =>
+			expect(mock.settings.personality).toEqual({
+				preset: 'custom',
+				customText: 'A cheerful pirate.'
+			})
+		);
+	});
+
+	it('keeps the own text when another preset is chosen', async () => {
+		mock.settings.personality = { preset: 'custom', customText: 'A pirate.' };
+		render(Page);
+		const s = await section('Assistant');
+		expect(s.getByLabelText('Own personality')).toHaveValue('A pirate.');
+		await choose(s.getByLabelText('Personality'), 'brief');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() =>
+			expect(mock.settings.personality).toEqual({ preset: 'brief', customText: 'A pirate.' })
+		);
+	});
+
 	it('keeps a language that is not in the list', async () => {
 		mock.settings.language = 'nl';
 		render(Page);
