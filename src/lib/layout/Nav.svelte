@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Clock from '@lucide/svelte/icons/clock';
+	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 	import House from '@lucide/svelte/icons/house';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Server from '@lucide/svelte/icons/server';
@@ -18,6 +19,7 @@
 		{ label: 'Devices', route: '/devices' as const, icon: Speaker },
 		{ label: 'Settings', route: '/settings' as const, icon: Settings },
 		{ label: 'Memory', route: '/memory' as const, icon: BookOpen },
+		{ label: 'Flashcards', route: '/flashcards' as const, icon: GraduationCap },
 		{ label: 'Timings', route: '/timings' as const, icon: Clock }
 	];
 </script>

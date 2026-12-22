@@ -60,6 +60,15 @@ describe('app shell', () => {
 		expect(within(rail).getByRole('link', { name: 'Timings' })).toHaveAttribute('href', '/timings');
 	});
 
+	it('links the flashcards page', () => {
+		renderShell();
+		const rail = screen.getAllByRole('navigation', { name: 'Main' })[0];
+		expect(within(rail).getByRole('link', { name: 'Flashcards' })).toHaveAttribute(
+			'href',
+			'/flashcards'
+		);
+	});
+
 	it('opens the menu drawer and closes it again', async () => {
 		renderShell();
 		const drawer = screen.getByRole('dialog', { hidden: true });
