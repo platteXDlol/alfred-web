@@ -328,6 +328,24 @@ function testResult(p: Provider) {
 	return { ok: true, message: 'Connected: 3 models, 0 voices.', models, voices: [] };
 }
 
+// Fake geocoding so any town works in pnpm dev: a few known countries, "nowhere" is unknown.
+const COUNTRIES: Record<string, string> = {
+	zürich: 'Switzerland',
+	berlin: 'Germany',
+	london: 'United Kingdom'
+};
+function geocode(name: string): Settings['weatherLocation'] | undefined {
+	const place = name.trim();
+	if (!place || /nowhere/i.test(place)) return undefined;
+	const title = place[0].toUpperCase() + place.slice(1).toLowerCase();
+	return {
+		name: title,
+		country: COUNTRIES[title.toLowerCase()] ?? 'Mockland',
+		latitude: 47.4,
+		longitude: 8.5
+	};
+}
+
 // Name 1–40 and text 1–2000 (trimmed, absent allowed in a patch); names are unique ignoring case.
 function checkPersonality(name?: string, text?: string, create = true, id = '') {
 	const bad = (v: string | undefined, max: number) =>
@@ -619,6 +637,7 @@ export const handlers = [
 			memorySize,
 			sessionIdleMinutes,
 			personality,
+			weatherLocation,
 			models = {},
 			homeAssistant,
 			search
@@ -655,6 +674,10 @@ export const handlers = [
 				!mock.personalities.some((p) => p.id === nextPersonality.customId)
 					? 'Choose one of your saved personalities.'
 					: undefined,
+			weatherLocation:
+				typeof weatherLocation === 'string' && !geocode(weatherLocation)
+					? 'No place found with this name. Try the nearest town.'
+					: undefined,
 			'homeAssistant.url': checkUrl(homeAssistant?.url),
 			'search.url': checkUrl(search?.url),
 			...Object.fromEntries(
@@ -678,6 +701,8 @@ export const handlers = [
 		if (memorySize !== undefined) s.memorySize = memorySize;
 		if (sessionIdleMinutes !== undefined) s.sessionIdleMinutes = sessionIdleMinutes;
 		if (personality) s.personality = nextPersonality;
+		if (weatherLocation !== undefined)
+			s.weatherLocation = weatherLocation === null ? null : geocode(weatherLocation)!;
 		Object.assign(s.models, models);
 		// Secrets: absent keeps them; null or "" removes them.
 		if (homeAssistant?.url !== undefined) s.homeAssistant.url = homeAssistant.url;

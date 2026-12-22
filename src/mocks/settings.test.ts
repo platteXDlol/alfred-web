@@ -26,6 +26,16 @@ describe('settings mocks', () => {
 		expect(typeof data?.models.fastModelAnswers).toBe('boolean');
 	});
 
+	it('geocodes a weather location, refuses an unknown one and clears with null', async () => {
+		const { data } = await patch({ weatherLocation: ' Berlin ' });
+		expect(data?.weatherLocation).toMatchObject({ name: 'Berlin', country: 'Germany' });
+		const unknown = await patch({ weatherLocation: 'Atlantis-nowhere' });
+		expect(unknown.response.status).toBe(400);
+		expect(unknown.error?.fields).toHaveProperty('weatherLocation');
+		expect(mock.settings.weatherLocation?.name).toBe('Berlin');
+		expect((await patch({ weatherLocation: null })).data?.weatherLocation).toBeNull();
+	});
+
 	it('changes only the fields sent and trims the name', async () => {
 		const { data } = await patch({ assistantName: ' Jarvis ', models: { fullModel: null } });
 		expect(data).toMatchObject({ assistantName: 'Jarvis', formOfAddress: 'Master' });
