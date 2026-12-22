@@ -20,8 +20,7 @@ else if (saved) {
 	const state = JSON.parse(saved) as MockState;
 	resetMock();
 	resetMock({ ...state, settings: { ...mock.settings, ...state.settings } });
-}
-else resetMock(presets.setup);
+} else resetMock(presets.setup);
 
 worker.events.on('request:end', () => localStorage.setItem(KEY, JSON.stringify(mock)));
 
