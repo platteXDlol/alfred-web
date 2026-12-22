@@ -9,6 +9,7 @@
 	import HomeAssistantSection from './HomeAssistantSection.svelte';
 	import MemorySection from './MemorySection.svelte';
 	import CustomVoices from './CustomVoices.svelte';
+	import Personalities from './Personalities.svelte';
 	import ModelsSection from './ModelsSection.svelte';
 	import SearchSection from './SearchSection.svelte';
 
@@ -53,20 +54,23 @@
 	let settings = $state<Settings>();
 	let providers = $state<components['schemas']['Provider'][]>([]);
 	let voices = $state<components['schemas']['Voice'][]>([]);
+	let personalities = $state<components['schemas']['Personality'][]>([]);
 	let loadFailed = $state(false);
 
 	async function load() {
 		loadFailed = false;
 		settings = undefined;
 		try {
-			const [s, p, v] = await Promise.all([
+			const [s, p, v, pe] = await Promise.all([
 				api.GET('/settings'),
 				api.GET('/providers'),
-				api.GET('/voices')
+				api.GET('/voices'),
+				api.GET('/personalities')
 			]);
-			if (!s.data || !p.data || !v.data) throw new Error('loading settings failed');
+			if (!s.data || !p.data || !v.data || !pe.data) throw new Error('loading settings failed');
 			providers = p.data;
 			voices = v.data;
+			personalities = pe.data;
 			settings = s.data;
 		} catch {
 			loadFailed = true;
@@ -84,6 +88,14 @@
 			delete textToSpeech.customVoiceId;
 			settings = { ...settings, models: { ...settings.models, textToSpeech } };
 		}
+	}
+
+	// Mirrors the server: deleting the active personality makes Alfred the butler again.
+	function personalityDeleted(id: string) {
+		if (settings?.personality.customId !== id) return;
+		const preset =
+			settings.personality.preset === 'custom' ? 'butler' : settings.personality.preset;
+		settings = { ...settings, personality: { preset, customId: null } };
 	}
 </script>
 
@@ -128,7 +140,13 @@
 	{#each TABS as t (t.id)}
 		<div role="tabpanel" id="panel-{t.id}" aria-labelledby="tab-{t.id}" hidden={tab !== t.id}>
 			{#if t.id === 'assistant'}
-				<AssistantSection {settings} onsaved={saved} />
+				<AssistantSection {settings} {personalities} onsaved={saved} />
+				<!-- Outside the assistant form: its dialogs are forms themselves. -->
+				<Personalities
+					{personalities}
+					onchange={(list: typeof personalities) => (personalities = list)}
+					ondeleted={personalityDeleted}
+				/>
 			{:else if t.id === 'memory'}
 				<MemorySection {settings} onsaved={saved} />
 			{:else if t.id === 'models'}

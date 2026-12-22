@@ -15,7 +15,12 @@ const presets: Record<string, Partial<MockState>> = {
 const preset = new URLSearchParams(location.search).get('mock');
 const saved = localStorage.getItem(KEY);
 if (preset && preset in presets) resetMock(presets[preset]);
-else if (saved) resetMock(JSON.parse(saved) as MockState);
+else if (saved) {
+	// A state saved by an older version lacks newer fields: fill them from the defaults.
+	const state = JSON.parse(saved) as MockState;
+	resetMock();
+	resetMock({ ...state, settings: { ...mock.settings, ...state.settings } });
+}
 else resetMock(presets.setup);
 
 worker.events.on('request:end', () => localStorage.setItem(KEY, JSON.stringify(mock)));

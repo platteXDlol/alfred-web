@@ -9,8 +9,10 @@
 		error?: string;
 		// Renders a <select> with these choices instead of a text input.
 		options?: { value: string; label: string }[];
+		// Renders a <textarea> for longer text instead of a one-line input.
+		multiline?: boolean;
 	};
-	let { label, value = $bindable(), help, error, options, ...input }: Props = $props();
+	let { label, value = $bindable(), help, error, options, multiline, ...input }: Props = $props();
 
 	const id = $props.id();
 	// Screen readers read the error first, then the help text.
@@ -32,6 +34,14 @@
 				<option value={option.value}>{option.label}</option>
 			{/each}
 		</select>
+	{:else if multiline}
+		<textarea
+			{id}
+			bind:value
+			rows="4"
+			maxlength={input.maxlength}
+			aria-invalid={error ? 'true' : undefined}
+			aria-describedby={describedBy}></textarea>
 	{:else}
 		<input
 			{id}
@@ -64,7 +74,8 @@
 	}
 
 	input,
-	select {
+	select,
+	textarea {
 		min-height: 36px;
 		padding: 0 10px;
 		border: 1px solid var(--control);
@@ -75,6 +86,12 @@
 	[aria-invalid='true'] {
 		border-color: var(--danger);
 		box-shadow: 0 0 0 1px var(--danger);
+	}
+
+	textarea {
+		padding: 8px 10px;
+		font: inherit;
+		resize: vertical;
 	}
 
 	.help {
@@ -92,7 +109,8 @@
 
 	@media (pointer: coarse) {
 		input,
-		select {
+		select,
+		textarea {
 			min-height: 44px;
 			font-size: 16px; /* below 16 px iOS zooms into the field */
 		}
