@@ -9,6 +9,8 @@ type Settings = components['schemas']['Settings'];
 type Turn = components['schemas']['Turn'];
 type Voice = components['schemas']['Voice'];
 type Personality = components['schemas']['Personality'];
+type Deck = components['schemas']['Deck'];
+type Card = components['schemas']['Card'];
 
 // Typed against the contract: wrong paths, params or response bodies fail the type check.
 export const http = createOpenApiHttp<paths>({ baseUrl: '/api/v1' });
@@ -28,6 +30,9 @@ export type MockState = {
 	turns: Turn[]; // newest first
 	voices: Voice[]; // oldest first
 	personalities: Personality[]; // oldest first
+	// Decks without counts (computed from cards, so they always fit); cards per deck id, oldest first.
+	decks: Pick<Deck, 'id' | 'name' | 'createdAt'>[];
+	cards: Record<string, Card[]>;
 	// Stored conversations; DELETE /sessions sets it to 0.
 	conversations: number;
 };
@@ -64,6 +69,81 @@ const SEED_PROVIDERS: Provider[] = [
 		hasApiKey: false
 	}
 ];
+
+// Local date in `days` days, like the server's due dates.
+function localDate(days = 0) {
+	const d = new Date();
+	d.setDate(d.getDate() + days);
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Spanish: one card due today, one tomorrow, two new; Capitals: empty.
+function seedFlashcards() {
+	const card = (id: string, front: string, back: string, due: string | null): Card => ({
+		id,
+		front,
+		back,
+		due,
+		intervalDays: due ? 1 : 0,
+		repetitions: due ? 1 : 0
+	});
+	return {
+		decks: [
+			{ id: 'deck_m3k8q1z7w2pa', name: 'Spanish', createdAt: '2026-12-22T10:05:00Z' },
+			{ id: 'deck_h2w7r4n9c5xe', name: 'Capitals', createdAt: '2026-12-22T10:20:13Z' }
+		],
+		cards: {
+			deck_m3k8q1z7w2pa: [
+				card('card_t5n9c2x6v1rb', 'Fisch', 'fish', localDate()),
+				card('card_q8m1d4k7z3wn', 'Hund', 'dog', null),
+				card('card_a2s5d8f1g4hj', 'Katze', 'cat', localDate(1)),
+				card('card_z9x6c3v0b7nm', 'Maus', 'mouse', null)
+			],
+			deck_h2w7r4n9c5xe: []
+		}
+	};
+}
+
+function deckWithCounts(d: MockState['decks'][number]): Deck {
+	const cards = mock.cards[d.id] ?? [];
+	const today = localDate();
+	return {
+		...d,
+		cardCount: cards.length,
+		dueCount: cards.filter((c) => c.due && c.due <= today).length,
+		newCount: cards.filter((c) => !c.due).length
+	};
+}
+
+const deckNameTaken = (name: string, id = '') =>
+	mock.decks.some((d) => d.id !== id && d.name.toLowerCase() === name.toLowerCase());
+const nameTakenError = {
+	code: 'name_taken',
+	message: 'A deck with this name already exists.',
+	fields: { name: 'Choose another name.' }
+};
+const sideError = (v: unknown, create: boolean) =>
+	v === undefined && !create
+		? undefined
+		: typeof v !== 'string' || !v.trim() || [...v.trim()].length > 500
+			? 'Must be 1 to 500 characters.'
+			: undefined;
+
+// shortcut: no quoted fields; the server's parser handles quotes (T24).
+function parseCsv(text: string): { cards: [string, string][] } | { error: string } {
+	const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+	const first = lines.find((l) => l.trim() && !l.startsWith('#')) ?? '';
+	const sep = first.includes('\t') ? '\t' : first.includes(';') ? ';' : ',';
+	const cards: [string, string][] = [];
+	for (const [i, line] of lines.entries()) {
+		if (!line.trim() || line.startsWith('#')) continue;
+		const [front = '', back = ''] = line.split(sep).map((f) => f.trim());
+		if (!front) return { error: `Line ${i + 1}: no front side.` };
+		if (!back) return { error: `Line ${i + 1}: no back side.` };
+		cards.push([front, back]);
+	}
+	return cards.length ? { cards } : { error: 'The file has no cards.' };
+}
 
 // The contract examples.
 const SEED_PERSONALITIES: Personality[] = [
@@ -248,7 +328,8 @@ export function resetMock(state: Partial<MockState> = {}) {
 			conversations: 3,
 			turns: structuredClone(SEED_TURNS),
 			voices: structuredClone(SEED_VOICES),
-			personalities: structuredClone(SEED_PERSONALITIES)
+			personalities: structuredClone(SEED_PERSONALITIES),
+			...seedFlashcards()
 		},
 		state
 	);
@@ -749,6 +830,123 @@ export const handlers = [
 		mock.conversations = 0;
 		mock.turns = []; // the contract: deleting conversations also deletes the voice turns
 		return response(204).empty();
+	}),
+
+	http.get('/decks', ({ response }) =>
+		mock.loggedIn
+			? response(200).json(mock.decks.map(deckWithCounts))
+			: response(401).json(notLoggedIn)
+	),
+
+	http.post('/decks', async ({ request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const name = String((await request.json()).name ?? '').trim();
+		if (!name || [...name].length > 80)
+			return response(400).json(fieldErrors({ name: 'Must be 1 to 80 characters.' }));
+		if (deckNameTaken(name)) return response(409).json(nameTakenError);
+		const deck = {
+			id: newId('deck'),
+			name,
+			createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+		};
+		mock.decks.push(deck);
+		mock.cards[deck.id] = [];
+		return response(201).json(deckWithCounts(deck));
+	}),
+
+	http.patch('/decks/{id}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const deck = mock.decks.find((d) => d.id === params.id);
+		if (!deck) return response(404).json(notFound);
+		const name = String((await request.json()).name ?? '').trim();
+		if (!name || [...name].length > 80)
+			return response(400).json(fieldErrors({ name: 'Must be 1 to 80 characters.' }));
+		if (deckNameTaken(name, deck.id)) return response(409).json(nameTakenError);
+		deck.name = name;
+		return response(200).json(deckWithCounts(deck));
+	}),
+
+	http.delete('/decks/{id}', ({ params, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		if (!mock.decks.some((d) => d.id === params.id)) return response(404).json(notFound);
+		mock.decks = mock.decks.filter((d) => d.id !== params.id);
+		delete mock.cards[params.id];
+		return response(204).empty();
+	}),
+
+	http.get('/decks/{id}/cards', ({ params, response }) =>
+		!mock.loggedIn
+			? response(401).json(notLoggedIn)
+			: mock.cards[params.id]
+				? response(200).json(mock.cards[params.id])
+				: response(404).json(notFound)
+	),
+
+	http.post('/decks/{id}/cards', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const cards = mock.cards[params.id];
+		if (!cards) return response(404).json(notFound);
+		const { front, back } = await request.json();
+		const fields = withoutUndefined({ front: sideError(front, true), back: sideError(back, true) });
+		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
+		const card: Card = {
+			id: newId('card'),
+			front: front.trim(),
+			back: back.trim(),
+			due: null,
+			intervalDays: 0,
+			repetitions: 0
+		};
+		cards.push(card);
+		return response(201).json(card);
+	}),
+
+	http.patch('/decks/{id}/cards/{cardId}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const card = mock.cards[params.id]?.find((c) => c.id === params.cardId);
+		if (!card) return response(404).json(notFound);
+		const { front, back } = await request.json();
+		const fields = withoutUndefined({
+			front: sideError(front, false),
+			back: sideError(back, false)
+		});
+		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
+		if (front !== undefined) card.front = front.trim();
+		if (back !== undefined) card.back = back.trim();
+		return response(200).json(card);
+	}),
+
+	http.delete('/decks/{id}/cards/{cardId}', ({ params, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const cards = mock.cards[params.id];
+		if (!cards?.some((c) => c.id === params.cardId)) return response(404).json(notFound);
+		mock.cards[params.id] = cards.filter((c) => c.id !== params.cardId);
+		return response(204).empty();
+	}),
+
+	http.post('/decks/{id}/import', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const cards = mock.cards[params.id];
+		if (!cards) return response(404).json(notFound);
+		const text = await request.text();
+		if (text.length > 1 << 20)
+			return response(413).json({ code: 'too_large', message: 'The file is larger than 1 MB.' });
+		const parsed = parseCsv(text);
+		if ('error' in parsed)
+			return response(400).json({
+				code: 'invalid_csv',
+				message: 'Some fields are invalid.',
+				fields: { csv: parsed.error }
+			});
+		const seen = new Set(cards.map((c) => `${c.front}\t${c.back}`));
+		let added = 0;
+		for (const [front, back] of parsed.cards) {
+			if (seen.has(`${front}\t${back}`)) continue;
+			seen.add(`${front}\t${back}`);
+			cards.push({ id: newId('card'), front, back, due: null, intervalDays: 0, repetitions: 0 });
+			added++;
+		}
+		return response(200).json({ added, skipped: parsed.cards.length - added });
 	}),
 
 	http.get('/personalities', ({ response }) =>

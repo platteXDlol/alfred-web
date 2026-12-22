@@ -538,6 +538,110 @@ export interface paths {
         patch: operations["updatePersonality"];
         trace?: never;
     };
+    "/decks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Flashcard decks, oldest first */
+        get: operations["listDecks"];
+        put?: never;
+        /** Create an empty deck */
+        post: operations["createDeck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a deck with all its cards and their quiz progress */
+        delete: operations["deleteDeck"];
+        options?: never;
+        head?: never;
+        /** Rename a deck */
+        patch: operations["updateDeck"];
+        trace?: never;
+    };
+    "/decks/{id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** All cards of a deck, oldest first (at most 5000) */
+        get: operations["listCards"];
+        put?: never;
+        /** Add a card; it is new (never asked) until the first quiz */
+        post: operations["createCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decks/{id}/cards/{cardId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                cardId: components["parameters"]["CardId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a card */
+        delete: operations["deleteCard"];
+        options?: never;
+        head?: never;
+        /** Change the front and/or back; the quiz progress stays */
+        patch: operations["updateCard"];
+        trace?: never;
+    };
+    "/decks/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add cards from CSV (e.g. a Quizlet or Anki text export)
+         * @description UTF-8 text, one card per line: front, then back, separated by tab, comma or semicolon
+         *     (detected from the first line). Double quotes allow separators and line breaks inside a field.
+         *     Empty lines are skipped, and so are cards with the same front and back as one in the deck.
+         *     All or nothing: a bad line imports no card at all.
+         */
+        post: operations["importCards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -728,6 +832,55 @@ export interface components {
             name?: string;
             text?: string;
         };
+        Deck: {
+            /** @example deck_m3k8q1z7w2pa */
+            id: string;
+            /** @example Spanish */
+            name: string;
+            cardCount: number;
+            /** @description Cards already asked whose next review is today or earlier */
+            dueCount: number;
+            /** @description Cards never asked yet */
+            newCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DeckInput: {
+            /** @description Trimmed; unique ignoring case. Say "Quiz me on <name>" to start a voice quiz. */
+            name: string;
+        };
+        Card: {
+            /** @example card_t5n9c2x6v1rb */
+            id: string;
+            /** @description What Alfred asks */
+            front: string;
+            /** @description The right answer */
+            back: string;
+            /**
+             * Format: date
+             * @description Day of the next review (the server's local date); null = new, never asked
+             */
+            due: string | null;
+            /** @description SM-2 interval; 0 for a new card */
+            intervalDays: number;
+            /** @description Right answers in a row (SM-2) */
+            repetitions: number;
+        };
+        CardInput: {
+            /** @description Trimmed */
+            front: string;
+            /** @description Trimmed */
+            back: string;
+        };
+        CardPatch: {
+            front?: string;
+            back?: string;
+        };
+        ImportResult: {
+            added: number;
+            /** @description Lines with the same front and back as a card already in the deck (or earlier in the file) */
+            skipped: number;
+        };
         WeatherLocation: {
             /** @example Zürich */
             name: string;
@@ -875,6 +1028,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Another deck has this name (ignoring case), so a voice quiz could not tell them apart; nothing was changed */
+        DeckNameTaken: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "name_taken",
+                 *       "message": "A deck with this name already exists.",
+                 *       "fields": {
+                 *         "name": "Choose another name."
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description No such resource */
         NotFound: {
             headers: {
@@ -893,6 +1064,7 @@ export interface components {
     };
     parameters: {
         Id: string;
+        CardId: string;
     };
     requestBodies: never;
     headers: {
@@ -2370,6 +2542,377 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["PersonalityNameTaken"];
+        };
+    };
+    listDecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": "deck_m3k8q1z7w2pa",
+                     *         "name": "Spanish",
+                     *         "cardCount": 120,
+                     *         "dueCount": 14,
+                     *         "newCount": 30,
+                     *         "createdAt": "2026-12-22T10:05:00Z"
+                     *       },
+                     *       {
+                     *         "id": "deck_h2w7r4n9c5xe",
+                     *         "name": "Capitals",
+                     *         "cardCount": 0,
+                     *         "dueCount": 0,
+                     *         "newCount": 0,
+                     *         "createdAt": "2026-12-22T10:20:13Z"
+                     *       }
+                     *     ]
+                     */
+                    "application/json": components["schemas"]["Deck"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "deck_m3k8q1z7w2pa",
+                     *       "name": "Spanish",
+                     *       "cardCount": 0,
+                     *       "dueCount": 0,
+                     *       "newCount": 0,
+                     *       "createdAt": "2026-12-22T10:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["DeckNameTaken"];
+        };
+    };
+    deleteDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDeck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckInput"];
+            };
+        };
+        responses: {
+            /** @description Updated deck */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "deck_m3k8q1z7w2pa",
+                     *       "name": "Spanish A1",
+                     *       "cardCount": 120,
+                     *       "dueCount": 14,
+                     *       "newCount": 30,
+                     *       "createdAt": "2026-12-22T10:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Deck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["DeckNameTaken"];
+        };
+    };
+    listCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": "card_t5n9c2x6v1rb",
+                     *         "front": "Fisch",
+                     *         "back": "fish",
+                     *         "due": "2026-12-23",
+                     *         "intervalDays": 6,
+                     *         "repetitions": 2
+                     *       },
+                     *       {
+                     *         "id": "card_q8m1d4k7z3wn",
+                     *         "front": "Hund",
+                     *         "back": "dog",
+                     *         "due": null,
+                     *         "intervalDays": 0,
+                     *         "repetitions": 0
+                     *       }
+                     *     ]
+                     */
+                    "application/json": components["schemas"]["Card"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "card_q8m1d4k7z3wn",
+                     *       "front": "Hund",
+                     *       "back": "dog",
+                     *       "due": null,
+                     *       "intervalDays": 0,
+                     *       "repetitions": 0
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Invalid input, or the deck already has 5000 cards */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "deck_full",
+                     *       "message": "A deck holds at most 5000 cards."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                cardId: components["parameters"]["CardId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                cardId: components["parameters"]["CardId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "card_t5n9c2x6v1rb",
+                     *       "front": "Fisch",
+                     *       "back": "the fish",
+                     *       "due": "2026-12-23",
+                     *       "intervalDays": 6,
+                     *       "repetitions": 2
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example Fisch	fish
+                 *     Hund	dog
+                 */
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Imported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "added": 2,
+                     *       "skipped": 0
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description A bad line (named in `fields.csv`), no cards, or more than 5000 cards in the deck afterwards; nothing was imported */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "invalid_csv",
+                     *       "message": "Some fields are invalid.",
+                     *       "fields": {
+                     *         "csv": "Line 3: no back side."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description CSV larger than 1 MB; nothing was imported */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "too_large",
+                     *       "message": "The file is 1.4 MB; the limit is 1 MB."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
