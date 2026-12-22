@@ -421,6 +421,69 @@ describe('assistant', () => {
 	});
 });
 
+describe('weather location', () => {
+	it('shows the saved place with its country and where the weather comes from', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const place = s.getByLabelText('Location for the weather');
+		expect(place).toHaveValue('Zürich');
+		expect(place).toHaveAccessibleDescription(/Found: Zürich, Switzerland/);
+		expect(place).toHaveAccessibleDescription(/Home Assistant/);
+	});
+
+	it('saves a new place and shows the place found', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const place = s.getByLabelText('Location for the weather');
+		await type(place, 'berlin');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(place).toHaveValue('Berlin'));
+		expect(place).toHaveAccessibleDescription(/Found: Berlin, Germany/);
+		expect(mock.settings.weatherLocation?.name).toBe('Berlin');
+		expect(s.getByRole('button', { name: 'Save Assistant' })).toBeDisabled();
+	});
+
+	it('shows an unknown place at the field and keeps the saved one', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const place = s.getByLabelText('Location for the weather');
+		await type(place, 'Atlantis-nowhere');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(place).toHaveAttribute('aria-invalid', 'true'));
+		expect(mock.settings.weatherLocation?.name).toBe('Zürich');
+	});
+
+	it('clears the place when the field is emptied', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const place = s.getByLabelText('Location for the weather');
+		await type(place, ' ');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.weatherLocation).toBeNull());
+		expect(place).toHaveAccessibleDescription(/No location set/);
+	});
+
+	it('does not look the place up again when something else changes', async () => {
+		let sent: unknown;
+		server.events.on('request:start', ({ request }) => {
+			if (request.method === 'PATCH')
+				void request
+					.clone()
+					.json()
+					.then((b: unknown) => {
+						sent = b;
+					});
+		});
+		render(Page);
+		const s = await section('Assistant');
+		await type(s.getByLabelText('Form of address'), 'Sir');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.formOfAddress).toBe('Sir'));
+		expect(sent).not.toHaveProperty('weatherLocation');
+		server.events.removeAllListeners();
+	});
+});
+
 describe('personalities', () => {
 	const list = async () =>
 		within(await screen.findByRole('region', { name: 'Your personalities' }));

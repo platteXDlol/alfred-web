@@ -21,11 +21,21 @@
 	const chosen = ({ preset, customId }: Settings['personality']) =>
 		preset === 'custom' && customId ? customId : preset;
 	let personality = $state(untrack(() => chosen(settings.personality)));
+	const savedPlace = $derived(settings.weatherLocation?.name ?? '');
+	let place = $state(untrack(() => settings.weatherLocation?.name ?? ''));
+	const placeChanged = $derived(place.trim() !== savedPlace);
+	const placeHelp = $derived(
+		(settings.weatherLocation
+			? `Found: ${settings.weatherLocation.name}, ${settings.weatherLocation.country}.`
+			: 'No location set.') +
+			" A town for weather questions; empty clears it. Home Assistant's weather is used first; Open-Meteo only gets the coordinates."
+	);
 	const dirty = $derived(
 		assistantName !== settings.assistantName ||
 			formOfAddress !== settings.formOfAddress ||
 			language !== (settings.language ?? '') ||
-			personality !== chosen(settings.personality)
+			personality !== chosen(settings.personality) ||
+			placeChanged
 	);
 
 	// Short form of the server's character texts (T21).
@@ -72,9 +82,14 @@
 		personality:
 			personality in PRESETS
 				? { preset: personality as keyof typeof PRESETS }
-				: { preset: 'custom' as const, customId: personality }
+				: { preset: 'custom' as const, customId: personality },
+		// Only when changed: every lookup is a request to Open-Meteo.
+		...(placeChanged ? { weatherLocation: place.trim() || null } : {})
 	})}
-	{onsaved}
+	onsaved={(s: Settings) => {
+		place = s.weatherLocation?.name ?? ''; // the name the server found, e.g. berlin → Berlin
+		onsaved(s);
+	}}
 >
 	{#snippet children(errors: Record<string, string>)}
 		<Field
@@ -104,6 +119,13 @@
 			options={personalityOptions}
 			error={errors['personality.preset'] ?? errors['personality.customId']}
 			help={personalityHelp}
+		/>
+		<Field
+			label="Location for the weather"
+			bind:value={place}
+			error={errors.weatherLocation}
+			help={placeHelp}
+			maxlength={100}
 		/>
 	{/snippet}
 </SettingsForm>
