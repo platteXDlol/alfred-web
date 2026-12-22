@@ -421,6 +421,110 @@ describe('assistant', () => {
 	});
 });
 
+describe('personalities', () => {
+	const list = async () =>
+		within(await screen.findByRole('region', { name: 'Your personalities' }));
+	const dialog = () => within(screen.getByRole('dialog'));
+	const PIRATE = 'pers_r8m2k6w1q9zt';
+
+	it('offers the presets and the saved personalities, with a description', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		const choice = s.getByLabelText('Personality');
+		expect(choice).toHaveValue('butler');
+		expect(choice).toHaveAccessibleDescription(/classic english butler/i);
+		const options = within(choice)
+			.getAllByRole('option')
+			.map((o) => o.textContent);
+		expect(options).toEqual(['Butler', 'Friendly', 'Brief', 'Pirate', 'Coach']);
+		await choose(choice, PIRATE);
+		expect(choice).toHaveAccessibleDescription(/cheerful pirate/i);
+	});
+
+	it('chooses a saved personality and back to a preset', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		await choose(s.getByLabelText('Personality'), PIRATE);
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() =>
+			expect(mock.settings.personality).toEqual({ preset: 'custom', customId: PIRATE })
+		);
+		await choose(s.getByLabelText('Personality'), 'friendly');
+		await fireEvent.click(s.getByRole('button', { name: 'Save Assistant' }));
+		await waitFor(() => expect(mock.settings.personality.preset).toBe('friendly'));
+	});
+
+	it('shows the saved choice', async () => {
+		mock.settings.personality = { preset: 'custom', customId: PIRATE };
+		render(Page);
+		const s = await section('Assistant');
+		expect(s.getByLabelText('Personality')).toHaveValue(PIRATE);
+	});
+
+	it('adds a personality to the list and the choice', async () => {
+		render(Page);
+		const s = await section('Assistant');
+		await fireEvent.click((await list()).getByRole('button', { name: 'Add personality' }));
+		const d = dialog();
+		const text = d.getByLabelText('Description');
+		expect(text.tagName).toBe('TEXTAREA');
+		expect(text).toHaveAttribute('maxlength', '2000');
+		await type(d.getByLabelText('Name'), 'Robot');
+		await type(text, 'A friendly robot.');
+		await fireEvent.click(d.getByRole('button', { name: 'Save personality' }));
+		expect(await (await list()).findByText('Robot')).toBeInTheDocument();
+		expect(mock.personalities.at(-1)).toMatchObject({ name: 'Robot', text: 'A friendly robot.' });
+		expect(s.getByRole('option', { name: 'Robot' })).toBeInTheDocument();
+	});
+
+	it('asks for a name and a description, and shows a taken name at the field', async () => {
+		render(Page);
+		await section('Assistant');
+		await fireEvent.click((await list()).getByRole('button', { name: 'Add personality' }));
+		const d = dialog();
+		await fireEvent.click(d.getByRole('button', { name: 'Save personality' }));
+		expect(d.getByLabelText('Name')).toHaveAccessibleDescription(/enter a name/i);
+		expect(d.getByLabelText('Description')).toHaveAccessibleDescription(/describe/i);
+		expect(d.getByLabelText('Description')).toHaveAttribute('aria-invalid', 'true');
+		await type(d.getByLabelText('Name'), 'pirate');
+		await type(d.getByLabelText('Description'), 'x');
+		await fireEvent.click(d.getByRole('button', { name: 'Save personality' }));
+		await waitFor(() =>
+			expect(d.getByLabelText('Name')).toHaveAccessibleDescription(/another name/i)
+		);
+		expect(mock.personalities).toHaveLength(2);
+	});
+
+	it('edits a personality', async () => {
+		render(Page);
+		await section('Assistant');
+		await fireEvent.click((await list()).getByRole('button', { name: 'Edit Pirate' }));
+		const d = dialog();
+		expect(d.getByLabelText('Description')).toHaveValue(
+			'A cheerful pirate who still answers precisely.'
+		);
+		await type(d.getByLabelText('Description'), 'A grumpy pirate.');
+		await fireEvent.click(d.getByRole('button', { name: 'Save personality' }));
+		expect(await (await list()).findByText('A grumpy pirate.')).toBeInTheDocument();
+		expect(mock.personalities[0].text).toBe('A grumpy pirate.');
+	});
+
+	it('deletes the active personality, and Alfred is the butler again', async () => {
+		mock.settings.personality = { preset: 'custom', customId: PIRATE };
+		render(Page);
+		const s = await section('Assistant');
+		await fireEvent.click((await list()).getByRole('button', { name: 'Delete Pirate' }));
+		const d = dialog();
+		expect(d.getByText(/butler again/)).toBeInTheDocument();
+		await fireEvent.click(d.getByRole('button', { name: 'Delete' }));
+		await waitFor(() =>
+			expect(within(s.getByLabelText('Personality')).queryByText('Pirate')).toBeNull()
+		);
+		expect(s.getByLabelText('Personality')).toHaveValue('butler');
+		expect(mock.settings.personality).toEqual({ preset: 'butler', customId: null });
+	});
+});
+
 describe('custom voices', () => {
 	const voices = async () => within(await screen.findByRole('region', { name: 'Custom voices' }));
 	const dialog = () => within(screen.getByRole('dialog'));

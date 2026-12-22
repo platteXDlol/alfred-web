@@ -491,6 +491,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/personalities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved personalities, oldest first */
+        get: operations["listPersonalities"];
+        put?: never;
+        /**
+         * Save a personality
+         * @description Names and text are trimmed. Saving does not choose it; set `Settings.personality` for that.
+         */
+        post: operations["createPersonality"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personalities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a personality
+         * @description If it is the active one (`Settings.personality.customId`), the server sets the personality back to `{ preset: butler, customId: null }`, so Alfred is the butler again.
+         */
+        delete: operations["deletePersonality"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a personality or change its text
+         * @description A change to the active personality applies from the next turn.
+         */
+        patch: operations["updatePersonality"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -625,6 +672,9 @@ export interface components {
              * @example 15
              */
             sessionIdleMinutes: number;
+            personality: components["schemas"]["PersonalitySetting"];
+            /** @description Where the weather is for when Home Assistant does not answer it (Open-Meteo; only the coordinates leave the house). null = not set. */
+            weatherLocation: components["schemas"]["WeatherLocation"] | null;
             models: components["schemas"]["ModelSettings"];
             homeAssistant: {
                 /** Format: uri */
@@ -638,6 +688,55 @@ export interface components {
                 url: string | null;
                 hasApiKey: boolean;
             };
+        };
+        PersonalitySetting: {
+            /**
+             * @description Alfred's character: butler (calm, formal, dry wit), friendly (warm, casual), brief (as short as possible) or custom (the saved personality `customId`). It only replaces the character description; the rules for spoken answers, tools and the answer language stay.
+             * @default butler
+             * @enum {string}
+             */
+            preset: "butler" | "friendly" | "brief" | "custom";
+            /**
+             * @description The saved personality (`/personalities`) used when preset is custom; null otherwise. Kept when another preset is chosen, so switching back needs no new choice.
+             * @example pers_r8m2k6w1q9zt
+             */
+            customId: string | null;
+        };
+        PersonalitySettingPatch: {
+            /** @enum {string} */
+            preset?: "butler" | "friendly" | "brief" | "custom";
+            /** @description Absent keeps the stored one. custom needs an existing saved personality (sent or stored), otherwise 400 with a field error at `personality.customId`. */
+            customId?: string | null;
+        };
+        Personality: {
+            /** @example pers_r8m2k6w1q9zt */
+            id: string;
+            /** @example Pirate */
+            name: string;
+            /** @example A cheerful pirate who still answers precisely. */
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PersonalityInput: {
+            /** @description Unique, ignoring case; shown in the personality choice */
+            name: string;
+            /** @description The character description */
+            text: string;
+        };
+        PersonalityPatch: {
+            name?: string;
+            text?: string;
+        };
+        WeatherLocation: {
+            /** @example Zürich */
+            name: string;
+            /** @example Switzerland */
+            country: string;
+            /** @example 47.36667 */
+            latitude: number;
+            /** @example 8.55 */
+            longitude: number;
         };
         ModelSettings: {
             speechToText?: components["schemas"]["ModelRef"] | null;
@@ -671,6 +770,12 @@ export interface components {
              * @example 15
              */
             sessionIdleMinutes?: number;
+            personality?: components["schemas"]["PersonalitySettingPatch"];
+            /**
+             * @description A place name; the server looks it up (Open-Meteo geocoding) and stores the first match. No match = 400 with a field error at `weatherLocation`. null clears the location.
+             * @example Zürich
+             */
+            weatherLocation?: string | null;
             models?: components["schemas"]["ModelSettings"];
             homeAssistant?: {
                 /** Format: uri */
@@ -747,6 +852,24 @@ export interface components {
                  * @example {
                  *       "code": "unauthorized",
                  *       "message": "Not logged in."
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Another saved personality has this name (ignoring case); nothing was changed */
+        PersonalityNameTaken: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "name_taken",
+                 *       "message": "A personality with this name already exists.",
+                 *       "fields": {
+                 *         "name": "Choose another name."
+                 *       }
                  *     }
                  */
                 "application/json": components["schemas"]["Error"];
@@ -1534,6 +1657,16 @@ export interface operations {
                      *       "language": null,
                      *       "memorySize": "small",
                      *       "sessionIdleMinutes": 15,
+                     *       "personality": {
+                     *         "preset": "butler",
+                     *         "customId": null
+                     *       },
+                     *       "weatherLocation": {
+                     *         "name": "Zürich",
+                     *         "country": "Switzerland",
+                     *         "latitude": 47.36667,
+                     *         "longitude": 8.55
+                     *       },
                      *       "models": {
                      *         "speechToText": {
                      *           "providerId": "prov_speaches",
@@ -1598,6 +1731,16 @@ export interface operations {
                      *       "language": "de",
                      *       "memorySize": "medium",
                      *       "sessionIdleMinutes": 30,
+                     *       "personality": {
+                     *         "preset": "custom",
+                     *         "customId": "pers_r8m2k6w1q9zt"
+                     *       },
+                     *       "weatherLocation": {
+                     *         "name": "Berlin",
+                     *         "country": "Germany",
+                     *         "latitude": 52.52437,
+                     *         "longitude": 13.41053
+                     *       },
                      *       "models": {
                      *         "speechToText": {
                      *           "providerId": "prov_speaches",
@@ -2095,6 +2238,138 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listPersonalities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved personalities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": "pers_r8m2k6w1q9zt",
+                     *         "name": "Pirate",
+                     *         "text": "A cheerful pirate who still answers precisely.",
+                     *         "createdAt": "2026-12-22T09:14:03Z"
+                     *       },
+                     *       {
+                     *         "id": "pers_c4v7n2x8b5lq",
+                     *         "name": "Coach",
+                     *         "text": "A motivating sports coach: short, energetic, encouraging.",
+                     *         "createdAt": "2026-12-22T09:20:41Z"
+                     *       }
+                     *     ]
+                     */
+                    "application/json": components["schemas"]["Personality"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createPersonality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalityInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "pers_r8m2k6w1q9zt",
+                     *       "name": "Pirate",
+                     *       "text": "A cheerful pirate who still answers precisely.",
+                     *       "createdAt": "2026-12-22T09:14:03Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Personality"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["PersonalityNameTaken"];
+        };
+    };
+    deletePersonality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePersonality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalityPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated personality */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "pers_r8m2k6w1q9zt",
+                     *       "name": "Old pirate",
+                     *       "text": "A grumpy old pirate who still answers precisely.",
+                     *       "createdAt": "2026-12-22T09:14:03Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Personality"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PersonalityNameTaken"];
         };
     };
 }

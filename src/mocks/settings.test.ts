@@ -18,9 +18,11 @@ describe('settings mocks', () => {
 		expect(JSON.stringify(data)).not.toMatch(/"(token|apiKey)"/);
 	});
 
-	it('has every field the contract requires (v0.6.0)', async () => {
+	it('has every field the contract requires (v0.8.0)', async () => {
 		const { data } = await api.GET('/settings');
 		expect(data).toMatchObject({ language: null, memorySize: 'small', sessionIdleMinutes: 15 });
+		expect(data?.personality).toEqual({ preset: 'butler', customId: null });
+		expect(data?.weatherLocation).toMatchObject({ name: 'Zürich' });
 		expect(typeof data?.models.fastModelAnswers).toBe('boolean');
 	});
 

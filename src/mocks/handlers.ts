@@ -8,6 +8,7 @@ type PairingCode = components['schemas']['PairingCode'];
 type Settings = components['schemas']['Settings'];
 type Turn = components['schemas']['Turn'];
 type Voice = components['schemas']['Voice'];
+type Personality = components['schemas']['Personality'];
 
 // Typed against the contract: wrong paths, params or response bodies fail the type check.
 export const http = createOpenApiHttp<paths>({ baseUrl: '/api/v1' });
@@ -26,6 +27,7 @@ export type MockState = {
 	memory: { user: string; memory: string };
 	turns: Turn[]; // newest first
 	voices: Voice[]; // oldest first
+	personalities: Personality[]; // oldest first
 	// Stored conversations; DELETE /sessions sets it to 0.
 	conversations: number;
 };
@@ -60,6 +62,22 @@ const SEED_PROVIDERS: Provider[] = [
 		kind: 'openai-compatible',
 		baseUrl: 'http://gpu-box.invalid:8000/v1',
 		hasApiKey: false
+	}
+];
+
+// The contract examples.
+const SEED_PERSONALITIES: Personality[] = [
+	{
+		id: 'pers_r8m2k6w1q9zt',
+		name: 'Pirate',
+		text: 'A cheerful pirate who still answers precisely.',
+		createdAt: '2026-12-22T09:14:03Z'
+	},
+	{
+		id: 'pers_c4v7n2x8b5lq',
+		name: 'Coach',
+		text: 'A motivating sports coach: short, energetic, encouraging.',
+		createdAt: '2026-12-22T09:20:41Z'
 	}
 ];
 
@@ -193,6 +211,8 @@ const SEED_SETTINGS: Settings = {
 	language: null,
 	memorySize: 'small',
 	sessionIdleMinutes: 15,
+	personality: { preset: 'butler', customId: null },
+	weatherLocation: { name: 'Zürich', country: 'Switzerland', latitude: 47.36667, longitude: 8.55 },
 	models: {
 		speechToText: { providerId: 'prov_speaches', model: 'Systran/faster-whisper-small.en' },
 		textToSpeech: {
@@ -227,7 +247,8 @@ export function resetMock(state: Partial<MockState> = {}) {
 			memory: { ...SEED_MEMORY },
 			conversations: 3,
 			turns: structuredClone(SEED_TURNS),
-			voices: structuredClone(SEED_VOICES)
+			voices: structuredClone(SEED_VOICES),
+			personalities: structuredClone(SEED_PERSONALITIES)
 		},
 		state
 	);
@@ -305,6 +326,29 @@ function testResult(p: Provider) {
 	}
 	const models = ['llama3.2:3b', 'qwen2.5:14b', 'nomic-embed-text'];
 	return { ok: true, message: 'Connected: 3 models, 0 voices.', models, voices: [] };
+}
+
+// Name 1–40 and text 1–2000 (trimmed, absent allowed in a patch); names are unique ignoring case.
+function checkPersonality(name?: string, text?: string, create = true, id = '') {
+	const bad = (v: string | undefined, max: number) =>
+		v === undefined ? create : !v.trim() || [...v.trim()].length > max;
+	const fields = withoutUndefined({
+		name: bad(name, 40) ? 'Must be 1 to 40 characters.' : undefined,
+		text: bad(text, 2000) ? 'Must be 1 to 2000 characters.' : undefined
+	});
+	if (Object.keys(fields).length) return { status: 400 as const, body: fieldErrors(fields) };
+	const taken = mock.personalities.some(
+		(p) => p.id !== id && name !== undefined && p.name.toLowerCase() === name.trim().toLowerCase()
+	);
+	if (taken)
+		return {
+			status: 409 as const,
+			body: {
+				code: 'name_taken',
+				message: 'A personality with this name already exists.',
+				fields: { name: 'Choose another name.' }
+			}
+		};
 }
 
 // Fake connection tests of the saved settings; same .invalid rule as the providers.
@@ -574,11 +618,14 @@ export const handlers = [
 			language,
 			memorySize,
 			sessionIdleMinutes,
+			personality,
 			models = {},
 			homeAssistant,
 			search
 		} = await request.json();
 		const name = assistantName?.trim();
+		// Like the server: custom needs an existing saved personality, sent or stored.
+		const nextPersonality = { ...mock.settings.personality, ...personality };
 		const checkUrl = (url?: string | null) => (url ? checkBaseUrl(url) : undefined);
 		const fields = withoutUndefined({
 			assistantName:
@@ -602,6 +649,12 @@ export const handlers = [
 				)
 					? 'Must be a whole number of minutes from 1 to 120.'
 					: undefined,
+			'personality.customId':
+				personality &&
+				nextPersonality.preset === 'custom' &&
+				!mock.personalities.some((p) => p.id === nextPersonality.customId)
+					? 'Choose one of your saved personalities.'
+					: undefined,
 			'homeAssistant.url': checkUrl(homeAssistant?.url),
 			'search.url': checkUrl(search?.url),
 			...Object.fromEntries(
@@ -624,6 +677,7 @@ export const handlers = [
 		if (language !== undefined) s.language = language;
 		if (memorySize !== undefined) s.memorySize = memorySize;
 		if (sessionIdleMinutes !== undefined) s.sessionIdleMinutes = sessionIdleMinutes;
+		if (personality) s.personality = nextPersonality;
 		Object.assign(s.models, models);
 		// Secrets: absent keeps them; null or "" removes them.
 		if (homeAssistant?.url !== undefined) s.homeAssistant.url = homeAssistant.url;
@@ -669,6 +723,51 @@ export const handlers = [
 		if (!mock.loggedIn) return response(401).json(notLoggedIn);
 		mock.conversations = 0;
 		mock.turns = []; // the contract: deleting conversations also deletes the voice turns
+		return response(204).empty();
+	}),
+
+	http.get('/personalities', ({ response }) =>
+		mock.loggedIn ? response(200).json(mock.personalities) : response(401).json(notLoggedIn)
+	),
+
+	http.post('/personalities', async ({ request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const { name, text } = await request.json();
+		const invalid = checkPersonality(name, text, true);
+		if (invalid) return response(invalid.status).json(invalid.body);
+		const personality: Personality = {
+			id: newId('pers'),
+			name: name.trim(),
+			text: text.trim(),
+			createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+		};
+		mock.personalities.push(personality);
+		return response(201).json(personality);
+	}),
+
+	http.patch('/personalities/{id}', async ({ params, request, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		const personality = mock.personalities.find((p) => p.id === params.id);
+		if (!personality) return response(404).json(notFound);
+		const { name, text } = await request.json();
+		const invalid = checkPersonality(name, text, false, personality.id);
+		if (invalid) return response(invalid.status).json(invalid.body);
+		if (name !== undefined) personality.name = name.trim();
+		if (text !== undefined) personality.text = text.trim();
+		return response(200).json(personality);
+	}),
+
+	http.delete('/personalities/{id}', ({ params, response }) => {
+		if (!mock.loggedIn) return response(401).json(notLoggedIn);
+		if (!mock.personalities.some((p) => p.id === params.id)) return response(404).json(notFound);
+		mock.personalities = mock.personalities.filter((p) => p.id !== params.id);
+		// Like the server: the active one falls back to butler; a kept choice is cleared.
+		const s = mock.settings;
+		if (s.personality.customId === params.id)
+			s.personality = {
+				preset: s.personality.preset === 'custom' ? 'butler' : s.personality.preset,
+				customId: null
+			};
 		return response(204).empty();
 	}),
 
