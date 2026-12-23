@@ -302,7 +302,8 @@ const SEED_SETTINGS: Settings = {
 		},
 		fastModel: { providerId: 'prov_ollama', model: 'llama3.2:3b', contextTokens: 4096 },
 		fastModelAnswers: true,
-		fullModel: { providerId: 'prov_anthropic', model: 'claude-sonnet-4-5' }
+		fullModel: { providerId: 'prov_anthropic', model: 'claude-sonnet-4-5' },
+		fullModelThinking: false
 	},
 	homeAssistant: { url: 'http://homeassistant.local:8123', hasToken: true },
 	search: { kind: 'searxng', url: 'http://searxng:8080', hasApiKey: false }

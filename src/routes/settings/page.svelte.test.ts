@@ -174,6 +174,20 @@ describe('fast model answers', () => {
 	});
 });
 
+describe('full model thinking', () => {
+	it('shows the saved choice and saves a change with the models', async () => {
+		render(Page);
+		const s = await section('Models');
+		const box = s.getByRole('checkbox', { name: /Full model may think before it answers/ });
+		expect(box).not.toBeChecked();
+		expect(box).toHaveAccessibleDescription(/later/);
+		await fireEvent.click(box);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save Models' }));
+		await waitFor(() => expect(mock.settings.models.fullModelThinking).toBe(true));
+		expect(mock.settings.models.fullModel?.model).toBe('claude-sonnet-4-5');
+	});
+});
+
 describe('context size', () => {
 	const save = () => screen.getByRole('button', { name: 'Save Models' });
 
