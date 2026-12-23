@@ -8,7 +8,7 @@
 	type Settings = components['schemas']['Settings'];
 	type ModelRef = components['schemas']['ModelRef'];
 	type TestResult = components['schemas']['ProviderTestResult'];
-	type Role = Exclude<keyof Settings['models'], 'fastModelAnswers'>;
+	type Role = Exclude<keyof Settings['models'], 'fastModelAnswers' | 'fullModelThinking'>;
 	type Props = {
 		settings: Settings;
 		providers: components['schemas']['Provider'][];
@@ -73,8 +73,10 @@
 		)
 	);
 	let fastModelAnswers = $state(untrack(() => settings.models.fastModelAnswers ?? false));
+	let fullModelThinking = $state(untrack(() => settings.models.fullModelThinking ?? false));
 	const dirty = $derived(
 		fastModelAnswers !== (settings.models.fastModelAnswers ?? false) ||
+			fullModelThinking !== (settings.models.fullModelThinking ?? false) ||
 			ROLES.some(({ role }) => !same(toRef(choices[role]), settings.models[role]))
 	);
 
@@ -138,7 +140,8 @@
 	const body = () => ({
 		models: {
 			...Object.fromEntries(ROLES.map(({ role }) => [role, toRef(choices[role])])),
-			fastModelAnswers
+			fastModelAnswers,
+			fullModelThinking
 		}
 	});
 </script>
@@ -245,6 +248,20 @@
 						<span class="help" id="{id}-answers-help">
 							Quicker replies to “hello” or “thanks”. Off: every reply that is not a command goes to
 							the full model, which is safer with weak small models.
+						</span>
+					</div>
+				{:else if role === 'fullModel'}
+					<div class="answers">
+						<label class="check">
+							<input
+								type="checkbox"
+								bind:checked={fullModelThinking}
+								aria-describedby="{id}-thinking-help"
+							/>Full model may think before it answers
+						</label>
+						<span class="help" id="{id}-thinking-help">
+							Can help with hard questions, but Alfred starts speaking later. No effect on models
+							without a thinking switch.
 						</span>
 					</div>
 				{/if}

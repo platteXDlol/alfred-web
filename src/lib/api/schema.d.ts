@@ -903,6 +903,11 @@ export interface components {
             fastModelAnswers?: boolean;
             /** @description LLM for questions and conversation */
             fullModel?: components["schemas"]["ModelRef"] | null;
+            /**
+             * @description Whether a reasoning model may think before it answers: false = answer at once (faster), true = think first (slower, better for hard questions). No effect on models without a thinking switch.
+             * @default false
+             */
+            fullModelThinking?: boolean;
         };
         SettingsPatch: {
             assistantName?: string;
@@ -1858,7 +1863,8 @@ export interface operations {
                      *         "fullModel": {
                      *           "providerId": "prov_anthropic",
                      *           "model": "claude-sonnet-4-5"
-                     *         }
+                     *         },
+                     *         "fullModelThinking": false
                      *       },
                      *       "homeAssistant": {
                      *         "url": "http://homeassistant.local:8123",
@@ -1928,7 +1934,8 @@ export interface operations {
                      *           "model": "llama3.2:3b"
                      *         },
                      *         "fastModelAnswers": false,
-                     *         "fullModel": null
+                     *         "fullModel": null,
+                     *         "fullModelThinking": false
                      *       },
                      *       "homeAssistant": {
                      *         "url": "http://homeassistant.local:8123",
