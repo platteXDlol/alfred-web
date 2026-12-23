@@ -904,7 +904,7 @@ export interface components {
             /** @description LLM for questions and conversation */
             fullModel?: components["schemas"]["ModelRef"] | null;
             /**
-             * @description Whether a reasoning model may think before it answers: false = answer at once (faster), true = think first (slower, better for hard questions). No effect on models without a thinking switch.
+             * @description Whether a reasoning model also thinks while it words an answer from tool results: false = word it at once (faster), true = think again (slower, may help with hard questions). It may always think in the first step, where it chooses tools or answers directly. No effect on models without a thinking switch.
              * @default false
              */
             fullModelThinking?: boolean;

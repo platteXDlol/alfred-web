@@ -246,8 +246,9 @@
 							/>Fast model may answer small talk itself
 						</label>
 						<span class="help" id="{id}-answers-help">
-							Quicker replies to “hello” or “thanks”. Off: every reply that is not a command goes to
-							the full model, which is safer with weak small models.
+							Quicker replies to “hello”. Only for the first sentence of a conversation and not for
+							questions. Off: everything that is not a command goes to the full model, which is
+							safer with weak small models.
 						</span>
 					</div>
 				{:else if role === 'fullModel'}
@@ -257,11 +258,12 @@
 								type="checkbox"
 								bind:checked={fullModelThinking}
 								aria-describedby="{id}-thinking-help"
-							/>Full model may think before it answers
+							/>Full model also thinks about tool results
 						</label>
 						<span class="help" id="{id}-thinking-help">
-							Can help with hard questions, but Alfred starts speaking later. No effect on models
-							without a thinking switch.
+							It may always think before it chooses a tool or answers directly. On: it thinks again
+							before it puts the results into words, so Alfred starts speaking later. No effect on
+							models without a thinking switch.
 						</span>
 					</div>
 				{/if}
