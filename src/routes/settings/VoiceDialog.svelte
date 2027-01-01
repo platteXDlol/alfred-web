@@ -70,7 +70,7 @@
 		errors = {};
 		if (!deleting && !name.trim()) errors.name = 'Enter a name.';
 		if (!deleting && !start && !clip)
-			errors.audio = 'Choose or record a recording of 5 to 30 seconds.';
+			errors.audio = 'Choose or record a recording of at least 5 seconds.';
 		if (Object.keys(errors).length) return;
 		busy = true;
 		try {
@@ -139,7 +139,8 @@
 				/>
 				{#if errors.audio}<span class="error" id="{id}-audio-error">{errors.audio}</span>{/if}
 				<span class="help" id="{id}-file-help">
-					5 to 30 seconds of one person speaking, at most 10 MB: WAV, MP3, OGG, FLAC, M4A or WebM.
+					One person speaking, at least 5 seconds; Alfred uses the first 14. WAV, MP3, OGG, FLAC,
+					M4A or WebM, at most 100 MB.
 				</span>
 				<div class="record">
 					{#if recording}
@@ -173,7 +174,8 @@
 			{/if}
 			<span class="help" id="{id}-text-help">
 				The words spoken in the recording; voice-cloning models sound wrong without them.
-				{#if !start}Empty: Alfred writes them down with speech to text.{/if}
+				{#if !start}Empty, or when the recording is longer than 14 seconds: Alfred writes them down
+					with speech to text.{/if}
 			</span>
 		</div>
 	{/if}

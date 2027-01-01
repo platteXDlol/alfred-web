@@ -646,7 +646,7 @@ describe('custom voices', () => {
 		await pick(d.getByLabelText('Recording'), clip(10));
 		await fireEvent.click(d.getByRole('button', { name: 'Save voice' }));
 		await waitFor(() =>
-			expect(d.getByLabelText('Recording')).toHaveAccessibleDescription(/5 to 30 seconds/)
+			expect(d.getByLabelText('Recording')).toHaveAccessibleDescription(/at least 5 seconds long/)
 		);
 		expect(mock.voices).toHaveLength(2);
 	});

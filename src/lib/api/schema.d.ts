@@ -437,10 +437,12 @@ export interface paths {
         put?: never;
         /**
          * Upload a custom voice
-         * @description A 5–30 s recording of one person speaking, at most 10 MB. The server converts it to
-         *     24 kHz mono and stores it. Without `referenceText` the server transcribes the clip with the
-         *     configured speech to text; if that is not set or fails, `referenceText` stays empty and can be
-         *     edited later (voice-cloning models such as CosyVoice3 sound wrong without it).
+         * @description A recording of one person speaking, at least 5 s long and at most 100 MB. The server converts it
+         *     to 24 kHz mono and stores the first 14 s (VoxCPM2 in audio.cpp takes just under 15 s by default).
+         *     `referenceText` must be the words of exactly what is stored. Without it, or when the recording was
+         *     cut, the server transcribes the stored part with the configured speech to text and ignores the
+         *     sent text; if that is not set or fails, `referenceText` stays empty and can be edited later
+         *     (voice-cloning models such as CosyVoice3 sound wrong without it).
          */
         post: operations["uploadVoice"];
         delete?: never;
@@ -2299,7 +2301,7 @@ export interface operations {
                     "application/json": components["schemas"]["Voice"];
                 };
             };
-            /** @description Invalid input (name, unreadable audio, or not 5–30 s long); nothing was stored */
+            /** @description Invalid input (name, unreadable audio, or shorter than 5 s); nothing was stored */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2310,7 +2312,7 @@ export interface operations {
                      *       "code": "invalid_input",
                      *       "message": "Some fields are invalid.",
                      *       "fields": {
-                     *         "audio": "Must be 5 to 30 seconds long; this clip is 41.2 s."
+                     *         "audio": "Must be at least 5 seconds long; this clip is 3.2 s."
                      *       }
                      *     }
                      */
@@ -2318,7 +2320,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Upload larger than 10 MB; nothing was stored */
+            /** @description Upload larger than 100 MB; nothing was stored */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2327,7 +2329,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "too_large",
-                     *       "message": "The file is 14.3 MB; the limit is 10 MB."
+                     *       "message": "The file is 143.0 MB; the limit is 100 MB."
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];

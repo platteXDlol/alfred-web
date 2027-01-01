@@ -205,7 +205,7 @@ const VOICE_WAV = (() => {
 	}
 	return v.buffer;
 })();
-const MAX_VOICE_UPLOAD = 10 << 20;
+const MAX_VOICE_UPLOAD = 100 << 20;
 
 // The contract examples plus a fast-model turn, newest first.
 const SEED_TURNS: Turn[] = [
@@ -1015,7 +1015,7 @@ export const handlers = [
 			const mb = (file.size / (1 << 20)).toFixed(1);
 			return response(413).json({
 				code: 'too_large',
-				message: `The file is ${mb} MB; the limit is 10 MB.`
+				message: `The file is ${mb} MB; the limit is 100 MB.`
 			});
 		}
 		// shortcut: the mock cannot decode audio; a file under 1000 bytes counts as a 3 s clip.
@@ -1026,7 +1026,7 @@ export const handlers = [
 			audio: !file
 				? 'Choose a recording.'
 				: file.size < 1000
-					? 'Must be 5 to 30 seconds long; this clip is 3.0 s.'
+					? 'Must be at least 5 seconds long; this clip is 3.0 s.'
 					: undefined
 		});
 		if (Object.keys(fields).length) return response(400).json(fieldErrors(fields));
